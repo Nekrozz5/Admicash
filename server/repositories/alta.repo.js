@@ -3,7 +3,7 @@ const { obtenerPool, enTransaccionPostgres } = require('../../database/postgres'
 const { consultarConSesionPlataforma } = require('./identidad-plataforma.repo');
 const { registrarRechazoEntrada } = require('./auditoria-plataforma.repo');
 const { obtenerContextoTenantActual } = require('../tenancy/tenant-context');
-const { validarSlug, ESPACIOS_SLUG } = require('../tenancy/tenant-registry');
+const { validarSlugAlta, ESPACIOS_SLUG } = require('../tenancy/tenant-registry');
 const { camposExactos, identificar, solicitud, mismaSolicitud, progreso } = require('../domain/alta');
 const { limitesDePlan } = require('../domain/cupos');
 const { fechaLaPaz } = require('../domain/suscripciones');
@@ -131,7 +131,7 @@ function validar(accion, datos) {
     if (accion === 'consultar' || accion === 'reanudar') return identificar(datos);
     if (typeof datos?.slug !== 'string') return null;
     let slug;
-    try { slug = validarSlug(datos.slug); } catch { return null; }
+    try { slug = validarSlugAlta(datos.slug); } catch { return null; }
     return solicitud(datos, slug);
 }
 

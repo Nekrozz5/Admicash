@@ -1,0 +1,15 @@
+# El lanzador comprueba los tres manifiestos locales antes del montaje.
+FROM programa-cajas:v3.14.0 AS web
+FROM nginx:stable-alpine AS entrada
+FROM postgres:16.13-alpine
+COPY --from=web /usr/local/bin/node /usr/local/bin/node
+COPY --from=entrada /usr/sbin/nginx /usr/sbin/nginx
+COPY --from=entrada /usr/lib/libpcre2-8.so.0* /usr/lib/
+WORKDIR /app
+COPY --from=web /app/ ./
+COPY deploy/panel/entrada.cjs deploy/panel/origen.conf deploy/panel/temporal.cjs ./deploy/panel/
+USER postgres
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+RUN node -e "require('sharp');require('jose');require('./deploy/panel/temporal.cjs')" && nginx -v
+ENTRYPOINT ["/usr/local/bin/node","deploy/panel/temporal.cjs"]
+CMD []

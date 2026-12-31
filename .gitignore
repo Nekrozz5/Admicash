@@ -5,7 +5,7 @@ out/
 build/
 dist/
 cdk.out/
-
+.agents/
 # Bases de datos SQLite y archivos temporales WAL/Journal
 caja.db
 *.db

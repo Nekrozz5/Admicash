@@ -16,6 +16,47 @@ const pasos = {
     codigos: ['Códigos de recuperación']
 };
 
+function ConfigurarAutenticador({ semilla }) {
+    const lienzo = useRef(null);
+    const [estado, setEstado] = useState('cargando');
+
+    useEffect(() => {
+        const canvas = lienzo.current;
+        let activo = true;
+        async function dibujar() {
+            // La URI solo se usa en memoria. Nunca se asigna a un enlace, imagen o petición.
+            const { default: QRCode } = await import('qrcode');
+            if (!activo) return;
+            const uri = 'otpauth://totp/AdmiCash:Titular?secret=' + encodeURIComponent(semilla)
+                + '&issuer=AdmiCash&algorithm=SHA1&digits=6&period=30';
+            await QRCode.toCanvas(canvas, uri, { margin: 4, scale: 4, errorCorrectionLevel: 'M' });
+            if (activo) setEstado('listo');
+        }
+        dibujar().catch(() => { if (activo) setEstado('error'); });
+        return () => {
+            activo = false;
+            canvas.width = 0;
+            canvas.height = 0;
+        };
+    }, [semilla]);
+
+    return (
+        <div className="space-y-3">
+            <p>En Google Authenticator, pulsa <strong>+</strong> y elige <strong>Escanear un código QR</strong>.</p>
+            {estado === 'cargando' && <p role="status">Preparando el código QR…</p>}
+            <canvas ref={lienzo} role="img" aria-label="Código QR del autenticador de AdmiCash"
+                hidden={estado !== 'listo'} className="mx-auto max-w-full !h-auto aspect-square" />
+            {estado === 'error' && <p role="status">No se pudo mostrar el QR. Usa la clave manual.</p>}
+            <details open={estado === 'error'}>
+                <summary className="cursor-pointer py-2 font-semibold text-teal-800">Usar la clave manual</summary>
+                <p>Elige una clave basada en tiempo. Configura 6 cifras cada 30 segundos.</p>
+                <code className="mt-2 block select-all break-all rounded bg-slate-100 p-3">{semilla}</code>
+            </details>
+            <p className="text-slate-600">No compartas el QR ni la clave. Tienes 5 minutos para confirmar el código sin cerrar esta página.</p>
+        </div>
+    );
+}
+
 export default function Acceso() {
     const [paso, setPaso] = useState({ fase: 'inicio' });
     const [error, setError] = useState('');
@@ -89,11 +130,7 @@ export default function Acceso() {
                                 <p>Al continuar se invalidan las sesiones, el autenticador y las reservas anteriores. Ten listo el nuevo autenticador.</p>
                                 <label className="block">Código de recuperación<input className={campo} type="password" name="codigo" autoComplete="off" required /></label>
                             </> : <>
-                                {semilla && <div className="space-y-2">
-                                    <p>Agrega esta clave a tu autenticador como código temporal de 6 cifras cada 30 segundos.</p>
-                                    <code className="block select-all break-all rounded bg-slate-100 p-3">{semilla}</code>
-                                    <p>Completa este paso en 5 minutos, sin cerrar la página.</p>
-                                </div>}
+                                {semilla && <ConfigurarAutenticador semilla={semilla} />}
                                 <label className="block">Código del autenticador<input className={campo} name="codigo" inputMode="numeric"
                                     autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required /></label>
                             </>}

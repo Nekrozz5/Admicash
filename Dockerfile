@@ -75,14 +75,20 @@ COPY --from=builder /app/scripts/backup-postgres.js ./scripts/backup-postgres.js
 COPY --from=builder /app/scripts/restore-postgres.js ./scripts/restore-postgres.js
 COPY --from=builder /app/scripts/control-recovery.js ./scripts/control-recovery.js
 COPY --from=builder /app/scripts/recovery-snapshot.js ./scripts/recovery-snapshot.js
+COPY --from=builder /app/scripts/lib/actividad-respaldo.js ./scripts/lib/actividad-respaldo.js
+COPY --from=builder /app/scripts/lib/senal-respaldo.js ./scripts/lib/senal-respaldo.js
+COPY --from=builder /app/scripts/lib/vigilar-actividad.js ./scripts/lib/vigilar-actividad.js
+COPY --from=builder /app/scripts/lib/pareja-recuperacion.js ./scripts/lib/pareja-recuperacion.js
 
 # Next.js escribe en .next/cache durante la ejecución; las dependencias y el
 # código solo requieren lectura y no necesitan cambiar de propietario.
 RUN mkdir -p /app/.next/cache /app/backups \
+    && chmod 0700 /app/backups \
     && chown node:node /app/.next/cache /app/backups
 USER node
 RUN node -p "'Node.js ' + process.version + ', Next.js ' + require('next/package.json').version" \
     && node -e "require('sharp')" \
+    && node -e "require('./scripts/backup-postgres'); require('./scripts/restore-postgres'); require('./scripts/control-recovery')" \
     && pg_dump --version && pg_restore --version \
     && test -s "$PG_SSL_CA" \
     && test -z "$(command -v wget)" \

@@ -69,11 +69,44 @@ async function factor(page, titular) {
     await esperarAccion(page, () => page.keyboard.press('Enter'));
 }
 
+// Decodificar los píxeles en memoria. Nunca incluir URI, clave o códigos en diagnósticos.
+async function leerAutenticador(page) {
+    const qr = page.getByRole('img', { name: 'Código QR del autenticador de AdmiCash' });
+    await expect(qr).toBeVisible();
+    const pixeles = await qr.evaluate(canvas => {
+        const { width, height } = canvas;
+        const imagen = canvas.getContext('2d').getImageData(0, 0, width, height);
+        return { width, height, data: Array.from(imagen.data) };
+    });
+    const { readFileSync } = require('node:fs');
+    const { prepareZXingModule, readBarcodes } = require('zxing-wasm/reader');
+    prepareZXingModule({
+        overrides: { wasmBinary: readFileSync(require.resolve('zxing-wasm/reader/zxing_reader.wasm')) }
+    });
+    const resultado = await readBarcodes({ ...pixeles, data: new Uint8ClampedArray(pixeles.data) },
+        { formats: ['QRCode'], textMode: 'Plain' });
+    expect(resultado.length).toBe(1);
+    const manual = page.locator('main details code');
+    await expect(manual).toBeHidden();
+    await page.getByText('Usar la clave manual', { exact: true }).click();
+    await expect(manual).toBeVisible();
+    const clave = await manual.innerText();
+    const texto = resultado[0].text;
+    expect(texto.startsWith('otpauth://totp/AdmiCash:Titular?')).toBe(true);
+    const parametros = new URL(texto).searchParams;
+    expect(parametros.get('issuer') === 'AdmiCash' && parametros.get('algorithm') === 'SHA1'
+        && parametros.get('digits') === '6' && parametros.get('period') === '30').toBe(true);
+    const semilla = parametros.get('secret');
+    expect(Boolean(semilla) && semilla === clave).toBe(true);
+    return semilla;
+}
+
 async function confirmarInscripcion(page, titular) {
-    titular.semilla = await page.locator('main code').innerText();
+    titular.semilla = await leerAutenticador(page);
     await factor(page, titular);
     const reservas = page.getByRole('list', { name: 'Reservas' }).getByRole('listitem');
     await expect(reservas).toHaveCount(8);
+    await expect(page.locator('main canvas, main details code')).toHaveCount(0);
     titular.reserva = await reservas.first().innerText();
     await boton(page, 'Ya los guardé, volver al ingreso').click();
 }

@@ -19,6 +19,10 @@ export async function register() {
             configurarResolver();
         }
 
+        // En producción solo la ventana privada habilita el panel. El servidor
+        // de desarrollo comparte el panel con el POS y conserva sus tareas.
+        if (process.env.NODE_ENV === 'production' && process.env.PANEL_HABILITADO === 'true') return;
+
         const correos = await import('./server/lib/procesador-correos-cierre.js');
         const iniciarProcesador = correos.iniciarProcesadorCorreosCierre
             || correos.default.iniciarProcesadorCorreosCierre;

@@ -2,6 +2,12 @@ export const campo = 'mt-1 block w-full min-w-0 rounded-lg border border-slate-4
 export const boton = 'min-h-11 rounded-lg bg-teal-800 px-4 py-2 font-semibold text-white hover:bg-teal-900 disabled:opacity-50';
 export const enlace = 'min-h-11 inline-flex items-center gap-2 font-semibold text-teal-800 underline underline-offset-4 hover:text-teal-950 disabled:text-slate-400';
 export const tarjeta = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7';
+export const secundario = 'min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold text-teal-900 hover:bg-slate-50 disabled:opacity-50';
+
+// La vigencia es un día civil de La Paz. No convertir la fecha a medianoche UTC.
+export function fechaCivil(dia) {
+    return dia.split('-').reverse().join('/');
+}
 
 export function fecha(valor) {
     return new Date(valor).toLocaleString('es-BO', {

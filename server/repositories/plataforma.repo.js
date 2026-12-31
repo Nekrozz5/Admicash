@@ -5,6 +5,64 @@ const {
     filtrosNegocios, filtroFicha, filtrosAuditoria, resumenEstados, resumenNegocio, fichaNegocio, resumenEvento
 } = require('../domain/plataforma');
 
+// Un pg_restore puede conservar el OID de la tabla anterior. Verificar todo
+// el registro en la misma instantánea que los datos, antes de filtrar o paginar.
+const REGISTRO_INTEGRO = `NOT EXISTS (
+    SELECT FROM public.control_tenants
+    WHERE registro_oid IS DISTINCT FROM 'public.control_tenants'::regclass::oid
+)`;
+
+function exigirRegistro(fila) {
+    if (fila?.integro !== true) throw new Error('Registro central sin conciliar.');
+}
+
+// La ventana valida los UUID del inventario al abrir. La web nunca recibe
+// ese documento privado ni construye direcciones a partir de la base.
+const INVENTARIO = [
+    { slug: 'cafeteria', nombre: 'Cafetería', salud: 'https://cafeteria.admicash.com/api/health' },
+    { slug: 'tresaromas', nombre: 'Tres Aromas', salud: 'https://tresaromas.admicash.com/api/health' }
+];
+
+async function leerPanel(client, _filtros, actor) {
+    const { rows } = await client.query(`
+        SELECT registro.integro, t.tenant_id, t.slug, t.estado
+        FROM (SELECT ${REGISTRO_INTEGRO} AS integro) registro
+        LEFT JOIN public.control_tenants t ON registro.integro AND t.slug = ANY($1::text[])
+    `, [INVENTARIO.map(n => n.slug)]);
+    exigirRegistro(rows[0]);
+    const puedeLeer = actor.tienePermiso('vigencia.leer');
+    return {
+        puedeLeer,
+        puedeGestionar: puedeLeer && actor.tienePermiso('vigencia.gestionar'),
+        negocios: INVENTARIO.map(({ slug, nombre }) => {
+            const fila = rows.find(r => r.slug === slug);
+            return { slug, nombre, tenantId: fila?.tenant_id ?? null, estadoTecnico: fila?.estado ?? null };
+        })
+    };
+}
+
+// La consulta HTTP se realiza fuera de la transacción de identidad.
+async function comprobarWebNegocio(slug) {
+    const sitio = INVENTARIO.find(n => n.slug === slug);
+    if (!sitio || process.env.PANEL_ORIGEN !== 'https://panel.admicash.com'
+        || process.env.NODE_ENV !== 'production' || process.env.PANEL_COMPROBAR_WEBS !== 'true') {
+        return { estado: 'sin_comprobar', instante: null };
+    }
+    let estado = 'sin_comprobar';
+    const limite = AbortSignal.timeout(3000);
+    try {
+        const res = await fetch(sitio.salud, {
+            signal: limite, cache: 'no-store', redirect: 'error', credentials: 'omit'
+        });
+        if (!res.ok) estado = 'sin_respuesta';
+        else if (res.status === 200 && (await res.json())?.status === 'ok') estado = 'responde';
+    } catch {
+        // Un fallo de lectura, certificado o redirección no prueba una caída.
+        if (limite.aborted) estado = 'sin_respuesta';
+    }
+    return { estado, instante: new Date().toISOString() };
+}
+
 // El mensaje de aprovisionamiento puede incluir credenciales o errores del
 // controlador. Solo se proyecta la categoría, también para filas históricas.
 const CAMPOS_NEGOCIO = `
@@ -23,23 +81,25 @@ const CAMPOS_NEGOCIO = `
 async function leerNegocios(client, { estado, busqueda, cursor, limite }) {
     // Una sola instantánea. El cursor por slug (único) solo limita la página.
     const { rows: [resultado] } = await client.query(`
-        WITH filtrados AS (
-            SELECT tenant_id, slug, estado FROM control_tenants
-            WHERE ($1::text IS NULL OR estado = $1)
+        WITH registro AS (SELECT ${REGISTRO_INTEGRO} AS integro), filtrados AS (
+            SELECT tenant_id, slug, estado FROM public.control_tenants
+            WHERE (SELECT integro FROM registro) AND ($1::text IS NULL OR estado = $1)
               AND ($2 = '' OR strpos(lower(nombre), lower($2)) > 0
                    OR strpos(lower(slug), lower($2)) > 0 OR tenant_id::text = lower($2))
         ), cantidades AS (
             SELECT estado, count(*) AS cantidad FROM filtrados GROUP BY estado
         ), pagina AS (
-            SELECT ${CAMPOS_NEGOCIO} FROM control_tenants
+            SELECT ${CAMPOS_NEGOCIO} FROM public.control_tenants
             WHERE tenant_id IN (
                 SELECT tenant_id FROM filtrados WHERE $3::text IS NULL OR slug > $3
                 ORDER BY slug LIMIT $4
             )
         )
-        SELECT (SELECT json_object_agg(estado, cantidad) FROM cantidades) AS cantidades,
+        SELECT (SELECT integro FROM registro) AS integro,
+               (SELECT json_object_agg(estado, cantidad) FROM cantidades) AS cantidades,
                (SELECT json_agg(pagina ORDER BY slug) FROM pagina) AS negocios
     `, [estado, busqueda, cursor, limite + 1]);
+    exigirRegistro(resultado);
     const filas = resultado.negocios ?? [];
     return {
         ...resumenEstados(resultado.cantidades),
@@ -50,10 +110,12 @@ async function leerNegocios(client, { estado, busqueda, cursor, limite }) {
 
 async function leerFicha(client, { tenantId }) {
     const { rows: [fila] } = await client.query(`
-        SELECT ${CAMPOS_NEGOCIO}, ultimo_backup_exitoso
-        FROM control_tenants WHERE tenant_id = $1
+        SELECT registro.integro, ${CAMPOS_NEGOCIO}, ultimo_backup_exitoso
+        FROM (SELECT ${REGISTRO_INTEGRO} AS integro) registro
+        LEFT JOIN public.control_tenants ON registro.integro AND tenant_id = $1
     `, [tenantId]);
-    return fila ? fichaNegocio(fila) : null;
+    exigirRegistro(fila);
+    return fila.tenant_id ? fichaNegocio(fila) : null;
 }
 
 async function leerAuditoria(client, { desde, hasta, actor, destino, cursor, limite }) {
@@ -87,7 +149,7 @@ async function consultar(permiso, datos, validar, leer) {
         const request = { method: 'POST', headers: await headers() };
         const resultado = await consultarConSesionPlataforma(request, permiso, async (client, actor) => {
             const filtros = validar(datos);
-            const data = filtros ? await leer(client, filtros) : null;
+            const data = filtros ? await leer(client, filtros, actor) : null;
             // La sesión registra el acceso del titular. Además se deja constancia
             // de la ficha consultada o del rechazo, sin búsquedas ni mensajes.
             if (filtros?.tenantId || !filtros) {
@@ -105,6 +167,11 @@ async function consultar(permiso, datos, validar, leer) {
     }
 }
 
+function consultarPanel(datos) {
+    return consultar('negocios.leer', datos,
+        d => d && Object.keys(d).length === 1 && Object.hasOwn(d, 'csrf') ? {} : null, leerPanel);
+}
+
 function listarNegocios(datos) {
     return consultar('negocios.leer', datos, filtrosNegocios, leerNegocios);
 }
@@ -117,4 +184,7 @@ function listarAuditoria(datos) {
     return consultar('auditoria.leer', datos, filtrosAuditoria, leerAuditoria);
 }
 
-module.exports = { listarNegocios, obtenerNegocio, listarAuditoria };
+module.exports = {
+    consultarPanel, comprobarWebNegocio, listarNegocios, obtenerNegocio, listarAuditoria,
+    REGISTRO_INTEGRO, exigirRegistro
+};

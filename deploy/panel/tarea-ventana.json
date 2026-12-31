@@ -1,0 +1,176 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Panel privado persistente de desarrollo. Solo definicion para una apertura manual en Ohio.",
+  "Parameters": {
+    "CosteFijoAdicionalUSD": {
+      "Type": "Number",
+      "AllowedValues": [0],
+      "Description": "Importe mensual adicional validado por el titular, incluidos secretos, imagen y custodia."
+    },
+    "Vpc": { "Type": "AWS::EC2::VPC::Id" },
+    "GrupoControl": { "Type": "AWS::EC2::SecurityGroup::Id" },
+    "DigestPanel": { "Type": "String", "AllowedPattern": "sha256:[a-f0-9]{64}" },
+    "DigestConector": { "Type": "String", "AllowedPattern": "sha256:[a-f0-9]{64}" },
+    "CaPublicaDer": {
+      "Type": "String", "AllowedPattern": "[A-Za-z0-9+/]+={0,2}", "MaxLength": 4096,
+      "Description": "Solo certificado publico de la CA del origen en DER base64."
+    },
+    "InventarioArn": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:secretsmanager:us-east-2:195920580707:secret:programa-cajas/dev/panel/inventario-[A-Za-z0-9]{6}"
+    },
+    "ConfiguracionArn": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:secretsmanager:us-east-2:195920580707:secret:programa-cajas/dev/panel/configuracion-[A-Za-z0-9]{6}"
+    },
+    "ConectorArn": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:secretsmanager:us-east-2:195920580707:secret:programa-cajas/dev/panel/conector-[A-Za-z0-9]{6}"
+    }
+  },
+  "Conditions": {
+    "Ohio": { "Fn::And": [
+      { "Fn::Equals": [{ "Ref": "AWS::Region" }, "us-east-2"] },
+      { "Fn::Equals": [{ "Ref": "AWS::AccountId" }, "195920580707"] }
+    ] }
+  },
+  "Resources": {
+    "Salida": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Condition": "Ohio",
+      "Properties": {
+        "GroupDescription": "Solo salida de la tarea privada del panel",
+        "VpcId": { "Ref": "Vpc" },
+        "SecurityGroupEgress": [
+          { "IpProtocol": "tcp", "FromPort": 5432, "ToPort": 5432, "DestinationSecurityGroupId": { "Ref": "GrupoControl" } },
+          { "IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "CidrIp": "0.0.0.0/0" },
+          { "IpProtocol": "tcp", "FromPort": 7844, "ToPort": 7844, "CidrIp": "0.0.0.0/0" },
+          { "IpProtocol": "udp", "FromPort": 7844, "ToPort": 7844, "CidrIp": "0.0.0.0/0" }
+        ]
+      }
+    },
+    "Ejecucion": {
+      "Type": "AWS::IAM::Role",
+      "Condition": "Ohio",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [{
+            "Effect": "Allow",
+            "Principal": { "Service": "ecs-tasks.amazonaws.com" },
+            "Action": "sts:AssumeRole",
+            "Condition": {
+              "StringEquals": { "aws:SourceAccount": "195920580707" },
+              "ArnLike": { "aws:SourceArn": "arn:aws:ecs:us-east-2:195920580707:*" }
+            }
+          }]
+        },
+        "Policies": [{
+          "PolicyName": "ArranquePanelPrivado",
+          "PolicyDocument": {
+            "Version": "2012-10-17",
+            "Statement": [
+              { "Effect": "Allow", "Action": "ecr:GetAuthorizationToken", "Resource": "*" },
+              {
+                "Effect": "Allow",
+                "Action": ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"],
+                "Resource": "arn:aws:ecr:us-east-2:195920580707:repository/programa-cajas"
+              },
+              {
+                "Effect": "Allow", "Action": "secretsmanager:GetSecretValue",
+                "Resource": [{ "Ref": "InventarioArn" }, { "Ref": "ConfiguracionArn" }, { "Ref": "ConectorArn" }]
+              }
+            ]
+          }
+        }]
+      }
+    },
+    "Ventana": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Condition": "Ohio",
+      "Properties": {
+        "Family": "programa-cajas-dev-panel-ventana",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": ["FARGATE"],
+        "RuntimePlatform": { "CpuArchitecture": "X86_64", "OperatingSystemFamily": "LINUX" },
+        "Cpu": "512",
+        "Memory": "2048",
+        "ExecutionRoleArn": { "Fn::GetAtt": ["Ejecucion", "Arn"] },
+        "Volumes": [{ "Name": "confianza" }, { "Name": "trabajo" }],
+        "ContainerDefinitions": [
+          {
+            "Name": "Preparar",
+            "Image": { "Fn::Sub": "195920580707.dkr.ecr.us-east-2.amazonaws.com/programa-cajas@${DigestPanel}" },
+            "Essential": false,
+            "User": "0",
+            "ReadonlyRootFilesystem": true,
+            "LinuxParameters": { "Capabilities": { "Drop": ["ALL"] } },
+            "RestartPolicy": { "Enabled": false },
+            "StopTimeout": 10,
+            "Command": ["--preparar"],
+            "Environment": [{ "Name": "CA_PUBLICA_DER", "Value": { "Ref": "CaPublicaDer" } }],
+            "MountPoints": [
+              { "SourceVolume": "trabajo", "ContainerPath": "/trabajo", "ReadOnly": false },
+              { "SourceVolume": "confianza", "ContainerPath": "/confianza", "ReadOnly": false }
+            ]
+          },
+          {
+            "Name": "Respaldo",
+            "Image": { "Fn::Sub": "195920580707.dkr.ecr.us-east-2.amazonaws.com/programa-cajas@${DigestPanel}" },
+            "Essential": true,
+            "User": "1000",
+            "ReadonlyRootFilesystem": true,
+            "LinuxParameters": { "Capabilities": { "Drop": ["ALL"] } },
+            "RestartPolicy": { "Enabled": false },
+            "StopTimeout": 10,
+            "Command": ["--respaldo"],
+            "DependsOn": [{ "ContainerName": "Preparar", "Condition": "SUCCESS" }],
+            "MountPoints": [{ "SourceVolume": "confianza", "ContainerPath": "/confianza", "ReadOnly": true }]
+          },
+          {
+            "Name": "Panel",
+            "Image": { "Fn::Sub": "195920580707.dkr.ecr.us-east-2.amazonaws.com/programa-cajas@${DigestPanel}" },
+            "Essential": true,
+            "User": "1000",
+            "ReadonlyRootFilesystem": true,
+            "LinuxParameters": { "Capabilities": { "Drop": ["ALL"] } },
+            "RestartPolicy": { "Enabled": false },
+            "StopTimeout": 10,
+            "DependsOn": [{ "ContainerName": "Respaldo", "Condition": "START" }],
+            "MountPoints": [
+              { "SourceVolume": "trabajo", "ContainerPath": "/tmp", "ReadOnly": false },
+              { "SourceVolume": "confianza", "ContainerPath": "/confianza", "ReadOnly": true }
+            ],
+            "Environment": [{ "Name": "PANEL_HABILITADO", "Value": "false" }],
+            "Secrets": [
+              { "Name": "PANEL_INVENTARIO", "ValueFrom": { "Ref": "InventarioArn" } },
+              { "Name": "PANEL_VENTANA", "ValueFrom": { "Ref": "ConfiguracionArn" } }
+            ],
+            "HealthCheck": {
+              "Command": ["CMD", "/usr/local/bin/node", "deploy/panel/ventana.cjs", "--salud"],
+              "Interval": 5, "Timeout": 4, "Retries": 3, "StartPeriod": 45
+            }
+          },
+          {
+            "Name": "Conector",
+            "Image": { "Fn::Sub": "cloudflare/cloudflared@${DigestConector}" },
+            "Essential": true,
+            "User": "65532",
+            "ReadonlyRootFilesystem": true,
+            "LinuxParameters": { "Capabilities": { "Drop": ["ALL"] } },
+            "RestartPolicy": { "Enabled": false },
+            "StopTimeout": 10,
+            "DependsOn": [{ "ContainerName": "Panel", "Condition": "HEALTHY" }],
+            "Command": ["tunnel", "--no-autoupdate", "run"],
+            "Secrets": [{ "Name": "TUNNEL_TOKEN", "ValueFrom": { "Ref": "ConectorArn" } }],
+            "MountPoints": [{ "SourceVolume": "confianza", "ContainerPath": "/confianza", "ReadOnly": true }]
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "Definicion": { "Condition": "Ohio", "Value": { "Ref": "Ventana" } },
+    "GrupoExclusivo": { "Condition": "Ohio", "Value": { "Fn::GetAtt": ["Salida", "GroupId"] } }
+  }
+}

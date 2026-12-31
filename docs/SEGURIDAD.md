@@ -135,6 +135,300 @@ El panel empieza apagado. La base de control admite un único titular incluso
 pendiente o bloqueado. Las cuentas de negocios, incluido `developer`, y soporte
 carecen de acceso. El ensayo de identidad es independiente de las pantallas.
 
+### Entrada privada de ensayo
+
+La [sonda](../deploy/panel/entrada.cjs) permite comprobar D02 y parte de D03
+sin conectar el panel a la aplicación. El [ensayo local](../tests/entrada-panel/entrada.test.cjs)
+usa un puerto efímero en `127.0.0.1`, nombres de prueba y claves generadas en
+memoria. La [imagen independiente](AWS-DEV.md#sonda-de-acceso-al-panel) usa
+`127.0.0.1:3100` y el nombre exacto del panel. Sin configuración privada válida
+su proceso termina antes de escuchar. El despliegue de la web no inicia la sonda.
+
+- El frontal de ensayo termina HTTPS y conserva el nombre del panel. La entrada
+  solo admite `GET` y `HEAD` en `/verificar-entrada`. Devuelve 204 sin cuerpo ni
+  cookie al titular verificado, 403 ante una identidad o cabecera inválida y 404
+  para los demás métodos y rutas. Las respuestas no se almacenan en caché.
+- El operador fija el equipo, la audiencia única y la dirección individual.
+  La sonda verifica
+  la firma RS256 del [token de aplicación de Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/),
+  emisor, audiencia, vigencia y usuario. Ignora las cookies para identificar al
+  titular. Nunca sigue direcciones recibidas en la credencial.
+- La imagen obtiene las claves públicas por HTTPS del equipo configurado en
+  `/cdn-cgi/access/certs`. Limita cada espera a tres segundos y la vigencia local
+  de las claves a cinco minutos. Ante un identificador de clave desconocido
+  permite una nueva consulta tras 30 segundos desde la última carga válida.
+  Una renovación necesaria que falle o redirija se deniega. El
+  [ensayo de rotación](../tests/entrada-panel/sonda.test.cjs) simula esas respuestas
+  sin usar el servicio externo. La caché de claves no comprueba la revocación de
+  una sesión. Mantener la validación de Access en el borde y en el conector.
+- La configuración compartida mantiene el 404 del panel. El [frontal de laboratorio](../tests/entrada-panel/nginx.cjs)
+  simula la ruta exacta por delante del comodín. Comprueba que las peticiones a
+  los dos negocios conservan su nombre antes, durante y después de retirar esa
+  ruta. No abre turnos, procesa ventas ni crea sesiones de AdmiCash.
+
+En una copia aislada con Node.js 22, dependencias locales, OpenSSL y Nginx con
+TLS y `auth_request` en el `PATH`, ejecutar desde la raíz sin salida a Internet, archivos de
+entorno, credenciales ni servicios reales.
+
+```bash
+node --test --test-concurrency=1 tests/entrada-panel/*.test.cjs deploy/demo/entrada-d.test.cjs tests/unit/host-plataforma.test.js
+```
+
+**Antes de usar una ruta real** se requiere una ventana autorizada. Verificar el
+nombre exacto antes del comodín y la [validación de la audiencia en el conector](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/#access)
+solo para el panel. No usar las claves de ensayo en destino. Comprobar la
+renovación y la revocación en destino. La sonda no sustituye la contraseña ni el
+segundo factor de AdmiCash. Ante un cruce de identidades, una respuesta del
+POS al nombre central o una caja redirigida a Access, detener el ensayo y
+restaurar la denegación 404 de la entrada compartida conservando Access.
+Comprobar las dos cajas antes de cerrar la ventana.
+
+### Aplicación detrás de la entrada de ensayo
+
+La [plantilla D03](../deploy/panel/origen.conf) sirve exclusivamente para
+`panel.admicash.test` en un laboratorio. El [frontal de ensayo](../tests/entrada-panel/origen.cjs)
+sustituye `X-Forwarded-Proto` por el protocolo del visitante y abre otra
+conexión HTTPS con verificación del certificado y del nombre del servidor.
+La entrada privada comprueba el nombre solicitado, el nombre indicado en
+TLS y un único valor `https` antes de consultar la sonda. Solo el conector
+de confianza debe poder alcanzar esa entrada. Si se la expone directamente,
+un cliente podría declarar por su cuenta el protocolo de la primera conexión.
+
+La consulta a la sonda usa una ubicación interna. La sonda recibe la
+credencial de Access y el origen, sin el cuerpo ni la cookie de AdmiCash.
+La aplicación recibe el origen original, el nombre de destino, HTTPS, el
+puerto público 443 y una marca privada recién generada. Nginx descarta las
+cabeceras del cliente y compone únicamente las previstas para el panel.
+
+- Solo pueden pasar las cookies de intento, reto y sesión del panel. Una
+  cookie duplicada se rechaza antes de consultar la aplicación.
+- Un fallo del verificador corta el reenvío. Mantener la respuesta privada y
+  sin caché también ante una denegación. No registrar cuerpos, credenciales,
+  cookies ni la configuración resultante.
+- El acceso del borde deja intactos los requisitos de contraseña, segundo
+  factor y CSRF. Comprobar que una acción con origen hermano o CSRF inválido
+  no altera una sesión legítima. Cerrar después con una acción válida y
+  verificar que la cookie anterior ya no da acceso.
+
+La [comprobación local](AWS-DEV.md#comprobar-el-origen-del-panel-en-laboratorio)
+usa datos sintéticos. La plantilla no se instala en la entrada de los comercios.
+
+### Identidad persistente y recuperación independiente
+
+El MFA ya ensayado con el directorio vacío conserva su evidencia para la
+identidad temporal. La [tarea persistente](AWS-DEV.md#tarea-privada-por-apertura-en-ohio)
+requiere comprobar por separado al titular definitivo, los dos negocios, el
+registro archivado, las claves y el historial del control. Mantener separados
+el paquete desechable, la inscripción inicial y las aperturas ordinarias.
+El arranque ordinario rechaza un titular pendiente, bloqueado o sin reservas.
+
+**Alta definitiva pendiente de autorización**
+
+1. Con la ruta cerrada y sin tareas del panel, contrastar el destino del
+   control restaurable y los tres UUID del directorio por un canal independiente.
+   Verificar por separado la identidad del titular y preparar la recuperación
+   de la cuenta de Access, del segundo factor y de la administración del
+   proyecto. Evitar depender para ello del mismo teléfono o de una sesión
+   del panel. Comprobar el canal de aviso y la clave pública de emergencia.
+2. Seguir la [preparación privada](#preparación-privada). El gestor entrega por
+   tubería protegida la solicitud a `node scripts/inicializar-plataforma.js`
+   con un rol de mantenimiento exclusivo. Confirmar el UUID asignado y el
+   origen exacto. Usar una sesión de inscripción privada, aislada y autorizada
+   para el mismo control, con Access individual y MFA. Falta validar ese canal
+   en destino. Si no está disponible, mantener cerrado. No habilitar una
+   excepción de arranque para cuentas pendientes ni usar la tarea temporal.
+3. Confirmar el TOTP dentro del plazo de cinco minutos y guardar las ocho
+   reservas por separado. Comprobar el ingreso con un código nuevo, cerrar
+   la sesión y verificar que no queden retos vigentes. Fijar el inventario
+   aprobado con los cuatro UUID y la huella de las dos claves independientes.
+   Preservar la referencia fuera de la copia del control y custodiar las
+   claves estables por separado del inventario, la contraseña y las reservas.
+
+**En cada apertura** exigir el titular exacto y MFA en Access sin excepciones
+por ruta, validación del JWT en origen, contraseña y TOTP de AdmiCash. No usar
+la cookie del borde como sesión central. La comprobación del JWT por sí sola
+no acredita la política MFA del proveedor. Verificar en destino el rechazo
+anónimo, de otro usuario y de una sesión anterior. La definición usa referencias
+y ECS inyecta los valores privados al arrancar cada contenedor. Mantener fuera
+de la web el inventario, el token del túnel, el material de custodia y la
+credencial de mantenimiento. Renovar la marca de proxy por tarea y conservar
+las claves del factor y de sesión. La hora de corte se fija por apertura.
+
+**Ensayo independiente de pérdida total.** En un control aislado con
+identidad sintética, cortar el acceso y comprobar el cierre de todas las
+tareas antes de simular la pérdida del autenticador y las ocho reservas.
+Seguir la [custodia de emergencia](#custodia-de-emergencia-del-titular)
+en el mismo UUID. Verificar bloqueo, solicitud, firma en el equipo separado
+y confirmación de un solo uso. Exigir la revocación de sesiones, retos y
+reservas previos, el rechazo del factor anterior, ocho reservas nuevas,
+aviso recibido por otro canal y un ingreso nuevo con el factor de reemplazo.
+Contrastar permisos, ambos negocios y estado comercial antes y después.
+Si faltan la contraseña o la clave de emergencia, mantener el bloqueo.
+Este ensayo y la recuperación del acceso al proveedor requieren evidencias
+propias. Evitar imprimir o conservar códigos, QR, cookies, firmas o claves.
+
+### Identidad temporal del ensayo
+
+El [paquete de prueba](AWS-DEV.md#paquete-temporal-de-identidad) escucha en
+loopback. Nginx atiende HTTPS en 8443 y solo reenvía las rutas previstas
+tras consultar el verificador local. El destino de Next es 3001 y el del
+verificador, 3100. No publicar esos puertos. La web usa un rol propio y
+PostgreSQL solo acepta conexiones por el socket privado del ensayo.
+
+Reservar este paquete para una tarea aislada, sin rol de aplicación ni
+acceso a las bases de los comercios. La configuración privada del proceso
+se entrega exclusivamente por `PANEL_ENSAYO`. Contiene el certificado
+temporal y su clave, una contraseña y una invitación aleatorias diferentes
+para un titular ficticio y la configuración de Access con vencimiento.
+No incluir estos datos en plantillas, argumentos, imágenes ni registros.
+La ventana máxima es de 30 minutos. La invitación inicial vence antes,
+por lo que se debe coordinar con el titular el momento del arranque.
+
+Antes de una prueba remota comprobar que el único conector esperado exige
+Access, valida el certificado del origen y conserva el nombre del panel.
+Mantener las claves del conector fuera de la aplicación. Denegar el acceso
+al vencer, retirar la ruta exacta y comprobar el 404 tras Access, las dos
+cajas y la retirada de los recursos exclusivos. La pérdida total del factor
+y las reservas requiere la comprobación independiente de custodia.
+
+#### Verificar la imagen de identidad en local
+
+Con autorización para el ensayo, ejecutar desde la raíz en WSL
+`bash tests/entrada-panel/controles.sh`. El [lanzador](../tests/entrada-panel/controles.sh)
+requiere OpenSSL, Docker, la verificación de identidad por STS en Ohio y la
+imagen local cuya huella fija [publicacion.sh](../deploy/panel/publicacion.sh).
+Ante una diferencia se detiene. No descarga imágenes ni publica puertos.
+
+El [caso D03](../tests/entrada-panel/controles.cjs) usa solo la interfaz local
+del contenedor, con un certificado efímero, Access simulado y un titular
+ficticio. Comprueba protocolo, origen, sustitución de cabeceras, cookies y
+caché. El cierre desde otro origen o con un CSRF incorrecto debe conservar
+la sesión. Después del cierre válido, tanto un cliente sin cookie como otro
+que conserve la anterior deben volver al ingreso. Exigir un caso aprobado
+sin omisiones. La ruta y la configuración efectivas del proveedor se
+comprueban por separado en destino.
+
+### Rol del panel y lectura del directorio recuperado
+
+La [consulta del panel](../server/repositories/plataforma.repo.js) verifica
+que cada fila de `control_tenants` pertenece a la tabla vigente. Hace la
+comprobación en la misma consulta que el listado o la ficha, incluso si un
+filtro, un cursor o un ID ocultarían el problema. Una sola referencia antigua
+produce un 503 sin fichas ni totales. Un directorio vacío válido responde
+200 y una ficha inexistente, 404. Mantén el panel cerrado y revisa la
+[conciliación del registro](RESPALDOS_S3.md#conciliación-del-registro-restaurado-en-el-mismo-clúster)
+antes de cambiar conexiones. Una vez iniciadas sesiones o creados eventos
+en la copia ya no se puede suponer que la huella inicial siga siendo válida.
+
+El [auxiliar del rol](../scripts/rol-panel.js) cubre identidad, directorio
+y escritura del registro interno. El primer comando imprime SQL para
+revisión local, sin conectarse. El segundo comprueba permisos efectivos
+mediante una transacción de lectura. Cada comprobación en un destino externo
+necesita autorización propia.
+
+```bash
+node scripts/rol-panel.js --plan
+node scripts/rol-panel.js --comprobar
+```
+
+1. Revisa el plan para un rol nuevo llamado `admicash_panel_web`. Confirma
+   base, propietario y permisos de conexión antes de autorizar un cambio.
+   El plan no crea credenciales, no sustituye un rol existente y no retira
+   permisos de otros clientes. No conectes su salida directamente a psql.
+2. Usa un proceso independiente con `PANEL_HABILITADO=false`, `PG_SSL=true`
+   y `CONTROL_DATABASE_URL` exclusiva del rol web en `control_plane`, con
+   servidor explícito y sin parámetros en la URL. Usa el canal privado
+   habitual y la CA de confianza del destino. Conserva la conexión del POS.
+3. Comprueba la salida de `--comprobar` y el código de retorno. Debe indicar
+   `rolVerificado=true` y siete tablas. La revisión rechaza membresías,
+   permisos de creación, tablas temporales, conexión a otras bases de usuario
+   y permisos de tabla o columna fuera del contrato. Incluso si todas las
+   columnas actuales son legibles, conceder SELECT a la tabla completa
+   también expondría columnas futuras y se rechaza. Revisa especialmente
+   los permisos heredados de PUBLIC. Su retirada en una base compartida
+   puede interrumpir las cajas. Inventaría antes todos los clientes y
+   autoriza por separado cualquier ajuste, con reversión comprobada.
+4. El rol lee las columnas necesarias para el directorio, incluida la del
+   último error para clasificarlo. Al navegador solo llega su categoría.
+   No concedas lectura del nombre de base ni de referencias de secretos.
+   En `plataforma_eventos` solo puede insertar las columnas del evento.
+   El titular carece de acceso al historial, incluso por consulta directa.
+   La web tampoco puede cambiar la lista de permisos de la identidad.
+   La única tabla con permiso de borrado es la de límites de intentos.
+   La revisión SQL no certifica por sí sola las políticas de red, IAM,
+   funciones privilegiadas, gestión de credenciales ni acceso de soporte.
+
+La [prueba de integración](../tests/integration/postgres-panel-persistente.test.js)
+requiere PostgreSQL desechable con socket privado. Los casos con roles
+requieren además el entorno en memoria de 21.07 con autenticación peer.
+Usan dos negocios ficticios v30 y un archivado. Los cambios de PUBLIC se
+limitan a las bases del fixture. No reproduzcas esa preparación en el piloto.
+
+### Vigencia manual en control de ensayo
+
+La [extensión](../database/migraciones-control.js) es opcional sobre identidad
+v1. La suscripción v3 pierde la fecha al cancelar y aplica cortes automáticos.
+El piloto conserva una fila por negocio en `plataforma_vigencia_manual` y usa
+el registro inmutable de seguridad para reservar el identificador de cada
+cambio aceptado. La revisión y el evento se confirman en la misma transacción.
+El registro incluye actor, destino, operación, resultado, motivo y correlación.
+Se excluyen formularios, secretos y datos de ventas.
+
+- Solo con autorización de ensayo, preparar identidad v1 en un control
+  desechable vacío y llamar a `migrarVigenciaManual()` antes de crear el
+  titular y los roles. Requiere `NODE_ENV=test`, socket privado y el control
+  temporal `pos_f3_…` sin TCP o el clúster efímero de ventanas en `/lab/db`.
+  La migración ordinaria, el arranque y el plan SQL predeterminado dejan
+  fuera esta extensión. Mantener Ohio sin cambios.
+- Para este ensayo usar `planRol({ vigenciaManual: true })` y el
+  [plan del POS](../deploy/panel/rol-pos.cjs) con la misma opción en el
+  clúster de ventanas. Verificar ocho tablas para el panel. El rol del
+  panel consulta el directorio por columna y puede consultar, insertar y
+  actualizar únicamente los campos comerciales previstos. El rol del POS
+  conserva su resolución de negocio y solo lee `tenant_id` y `suspendida`
+  de la extensión. Ninguno puede actualizar `control_tenants`.
+- Mantenimiento fija los permisos del titular. La ventana comprueba
+  `sesion`, `cerrar` y `negocios.leer`, admite `cerrar_todas` y
+  `cambiar_password` y exige además `vigencia.leer` y `vigencia.gestionar`
+  en el ensayo manual. Un permiso adicional, incluido `auditoria.leer`,
+  impide el arranque. Una identidad o un rol anterior requiere revisión
+  independiente antes de abrir. El arranque nunca corrige concesiones.
+- Las [acciones](../server/actions/vigencia-manual.actions.js) comprueban
+  host, origen, sesión central, CSRF y `negocios.leer` en cada POST.
+  `consultarVigenciaManualAction` exige `vigencia.leer` y recibe `tenantId`
+  y `csrf`. `cambiarVigenciaManualAction` exige también `vigencia.gestionar`
+  y añade `revisionEsperada`, `operacionId` (UUID) y `tipo`. Admite
+  `renovar`, `suspender`, `reactivar` y `fijar_fecha`. Solo la última
+  acepta y requiere `venceEl` con formato AAAA-MM-DD. Un conflicto devuelve
+  409. Si falla la comprobación de control, detener las aperturas nuevas.
+- En el POS del ensayo, la sesión local determina el negocio. La apertura
+  comparte un bloqueo de PostgreSQL por negocio hasta terminar en caja.
+  Los cambios comerciales toman ese bloqueo en exclusiva. Las dos bases
+  confirman por separado. Ante una respuesta incierta, comprobar el turno
+  existente antes de repetir una apertura.
+- Para revertir en la base descartable, detener los procesos del ensayo,
+  conservar la evidencia y, con autorización de borrado, ejecutar
+  `migrarVigenciaManual({ revertir: true })`. Retira la tabla de vigencia
+  con sus decisiones y el índice de claves. Conserva directorio, eventos
+  e identidad. Los roles, permisos y sesiones de ensayo se retiran con
+  el clúster temporal. La reversión queda fuera del CLI general.
+
+Con autorización y el entorno aislado correspondiente, usar
+`node --test tests/unit/vigencia-manual.test.js` para el calendario,
+`NODE_ENV=test node --test tests/integration/postgres-vigencia-manual.test.js`
+con `POSTGRES_TEST_URL` por socket para los conflictos y la reversión, y
+`node --test tests/entrada-panel/persistente.test.cjs` dentro del laboratorio
+de ventanas para la identidad, los permisos SQL y la persistencia. El caso de
+PostgreSQL crea y retira su propia base temporal. Una omisión no acredita el caso.
+
+Completar la verificación con dos cajas de ensayo. Abrir A con la fecha
+vencida y dejar un pendiente recuperable. Suspender A y cerrar el panel.
+Confirmar la denegación en otra estación de A y la apertura en B. Recuperar
+el pendiente en la terminal y apertura originales y cerrar A tras conciliar.
+Volver a ingresar al panel y renovar A dos veces con la misma petición.
+Comprobar un solo mes añadido y la denegación de apertura hasta reactivar.
+Verificar que una sesión local sin permiso sigue sin poder abrir.
+
 ### Preparación privada
 
 1. Verificar destino, autorización de mantenimiento, ausencia de colisión con el
@@ -147,8 +441,8 @@ carecen de acceso. El ensayo de identidad es independiente de las pantallas.
    esquema y los eventos.
 2. Separar al propietario del esquema, al ejecutor del alta y al rol web. Reservar
    DDL al primero y la inserción del titular a mantenimiento. La web necesita
-   lectura de control e identidad, actualización de contraseña, factor, paso,
-   estado y permisos iniciales, operación de retos, sesiones, reservas y límites
+   lectura de control e identidad, actualización de contraseña, factor, paso
+   y estado, operación de retos, sesiones, reservas y límites
    e inserción de eventos. Denegarle borrado de identidades, edición del historial
    y propiedad de objetos. Verificar los privilegios en destino antes de abrir
    tráfico. La migración no crea roles ni otorga accesos.
@@ -177,9 +471,19 @@ carecen de acceso. El ensayo de identidad es independiente de las pantallas.
    fuera de cachés y trazas. `prepararIngresoPlataforma` entrega una prueba CSRF y
    fija la cookie de intento. En cada paso enviar la última prueba como `csrf`.
    Para el alta enviar usuario, contraseña e invitación a `inscribirPlataforma`.
-   Guardar la semilla directamente en el autenticador y enviar el primer código a
-   `confirmarInscripcionPlataforma`. Guardar las ocho reservas mostradas una sola
-   vez fuera del dispositivo. Nunca enviar la semilla a un generador de QR externo.
+   Al inscribir o reemplazar el autenticador, abrir Google Authenticator en el
+   teléfono, pulsar **+** y escanear el QR del panel. Si se usa el mismo equipo
+   o falla el QR, elegir **Usar la clave manual** y agregar una clave basada
+   en tiempo. Confirmar el código de seis cifras en cinco minutos sin cerrar
+   la página. Guardar las ocho reservas mostradas una sola vez fuera del teléfono.
+
+El [formulario](../app/plataforma/_components/Acceso.js) dibuja el QR en
+memoria en el navegador según el [formato de Google Authenticator](https://github.com/google/google-authenticator/wiki/Key-Uri-Format).
+La etiqueta es **AdmiCash:Titular**. El QR y la clave manual contienen
+el mismo secreto. No fotografiarlos, imprimirlos ni enviarlos a otros servicios.
+Ambos se retiran de la pantalla al confirmar. En el ingreso ordinario solo se
+pide el código del autenticador después de la contraseña. El flujo privado de
+custodia de emergencia sigue separado de este formulario.
 
 ### Acceso y pérdida del dispositivo
 
@@ -211,11 +515,162 @@ carecen de acceso. El ensayo de identidad es independiente de las pantallas.
   `bloquear` y la revocación de sesiones, retos y reservas. Correlacionar con el
   registro externo del custodio. Conservar evidencia sin secretos. Verificar al
   titular por canales independientes establecidos previamente. Mantener el
-  bloqueo hasta disponer de un procedimiento privado autorizado y auditado
-  para reinscribir ese UUID. Quedan excluidos soporte, cuentas de negocio,
+  bloqueo hasta autorizar y verificar el [procedimiento privado de custodia](#custodia-de-emergencia-del-titular)
+  para ese UUID. Quedan excluidos soporte, cuentas de negocio,
   restablecimiento web, otra alta y restauración de sesiones antiguas.
 - **Ensayo sintético.** Con autorización y el [clúster temporal por socket](PRUEBAS.md#pruebas-de-sesión-en-wsl),
   ejecutar `npm run test:unit` y `npm run test:postgres`. La [prueba de identidad](../tests/integration/postgres-identidad-plataforma.test.js)
   simula las cabeceras y cookies de Next, compite por una reserva, comprueba las
   sesiones anteriores, intenta repetir el canje y prueba el bloqueo de custodia.
   Verificar aparte el ingreso HTTPS y la entrega privada antes de activar el panel.
+
+### Custodia de emergencia del titular
+
+El titular guarda personalmente la clave de emergencia fuera del teléfono y del
+equipo de uso habitual. Este procedimiento cubre la pérdida del autenticador
+y todas las reservas, o el corte durante la reinscripción. Requiere conservar
+la contraseña vigente y la clave privada previamente registrada por su parte
+pública. Si falta alguna, mantener el bloqueo. Una reserva ordinaria disponible
+se utiliza por el flujo normal.
+
+**Alcance actual.** Herramienta de mantenimiento para ensayo local. Antes de
+usarla en destino, aprobar el incidente, comprobar el respaldo y la restauración
+del control y acordar canales independientes de identificación y aviso. Cerrar
+la ruta del panel en todas las réplicas y preservar los comercios. El valor
+local de `PANEL_HABILITADO=false` es una condición de la herramienta. No
+comprueba la configuración de otras réplicas.
+
+**Preparación previa a cualquier incidente**
+
+- En el equipo de custodia, usar un gestor privado para el par Ed25519 de
+  emergencia. Mantener la clave privada separada de contraseñas, reservas,
+  copias del control y servidor. Conservar una referencia verificada del titular,
+  base y origen HTTPS. Acordar cómo detectar la sustitución de la clave pública.
+- En el entorno protegido de mantenimiento fijar de antemano
+  `PANEL_CUSTODIA_PUBLICA` (SPKI DER en Base64) y `PANEL_ROL_CUSTODIA` (rol
+  efectivo `admicash_panel_custodia`). Restringir la edición de esa configuración.
+  Cambiarla durante una recuperación anularía la garantía de custodia previa.
+  La aplicación web debe carecer del privilegio de insertar identidades.
+- Usar el entorno central configurado con `NODE_ENV=production`, el modo
+  multiusuario por negocio `TENANCY_MODE=AWS_MULTI_TENANT`, `TENANT_HOST_SUFFIX`,
+  `PANEL_ORIGEN`, `CONTROL_DATABASE_URL` y las claves de plataforma vigentes.
+  Confirmar el destino y el cifrado del enlace. Se requiere el rol previsto,
+  sin superusuario, sin alta privada y con las concesiones específicas
+  para bloqueo, retos, reservas y registro de eventos. La excepción de laboratorio
+  exige el control temporal exacto creado a partir de `POSTGRES_TEST_URL`.
+
+**Permisos y recuperación del acceso**
+
+El [plan de custodia](../scripts/rol-custodia.js) se obtiene con
+`node scripts/rol-custodia.js --plan`. Imprime SQL y no se conecta a PostgreSQL.
+Exige el control separado, las políticas del POS en vigor y un rol nuevo.
+La instalación deja el rol sin contraseña y sin inicio de sesión. El ejecutor
+debe contrastar el destino y los permisos antes de confirmar la transacción.
+Verificar de nuevo el rol, las concesiones y las políticas después de restaurar.
+El plan no se debe repetir en una instalación existente.
+
+El [procedimiento privado](../scripts/custodia-plataforma.js) comprueba el rol
+directo, el aislamiento, los permisos por columna y la seguridad por fila.
+Un permiso adicional de alta impide el bloqueo por esta vía. El rol puede leer
+el resumen de la contraseña para comprobarla, pero carece de permisos para
+cambiarla, cambiar los permisos del titular, insertar identidades o crear sesiones.
+La auditoría distingue bloqueo, solicitud y confirmación. Las políticas limitan
+las filas a esas operaciones y a las combinaciones previstas de motivo y resultado.
+El [ensayo aislado](../tests/entrada-panel/custodia-pos.cjs) comprueba también
+los rechazos del POS y del custodio, la revocación y el factor de reemplazo.
+
+Con autorización para ensayar el control en memoria, ejecutar desde la raíz
+`bash tests/entrada-panel/ensayar-custodia.sh --confirmar-laboratorio`.
+El [lanzador](../tests/entrada-panel/ensayar-custodia.sh) usa Linux, Bash,
+Node 22, dependencias locales, PostgreSQL, Bubblewrap y un socket privado.
+Comprueba también el supervisor de copias con reloj simulado. Exigir ocho
+casos aprobados, sin omisiones y el mensaje de parada del laboratorio.
+El ensayo no envía avisos ni prueba la posesión del medio externo real.
+
+El rol técnico tiene capacidad para actualizar factores. Tratar su eventual
+conexión como privilegiada. Restringirla al proceso privado de mantenimiento
+durante un incidente aprobado. No entregarla al POS, a la web central ni a la
+persona que solicita la recuperación. La verificación de la firma ocurre en el
+proceso privado. No habilitar el acceso si falta una clave previamente custodiada,
+un aviso por otra vía, una referencia horaria fiable o el cierre del panel.
+
+**Actuación privada**
+
+Las órdenes describen el contrato del gestor, sin permiso implícito para
+ejecutarlas. Usar canales privados de proceso a proceso para el único objeto
+JSON de entrada y cualquier salida con datos. No usar argumentos sensibles,
+terminal, archivos, historial, trazas, registros de solicitudes ni chat.
+Las aplicaciones de custodia y mantenimiento deben proteger el transporte
+entre equipos. La firma comprueba autoría e integridad. El contenido sigue
+siendo confidencial.
+
+1. Con autorización específica, mantenimiento pasa `base`, `origen` y
+   `titular` (UUID confirmado) a `node scripts/custodia-plataforma.js --bloquear`.
+   Comprobar el evento `bloquear`, cierre de sesiones, consumo de retos y
+   retirada de reservas. Si ya estaba bloqueado, contrastar el último evento
+   con el acta antes de continuar. Mantener el mismo UUID.
+2. Tras la verificación privada, enviar los mismos campos a
+   `node scripts/custodia-plataforma.js --solicitar`. El gestor recibe una
+   solicitud de cinco minutos. Se admite una vigente y hasta tres emitidas
+   por titular en quince minutos. Ante discrepancias, detener el procedimiento.
+3. En el equipo separado, `node scripts/firmar-custodia.js` recibe
+   `solicitud`, `destino` y `privada` (PKCS#8 DER en Base64) del gestor.
+   Formar `destino` con las tres referencias verificadas y `bloqueo`, el ID
+   del último evento obtenido por el canal independiente. No copiar esos
+   datos de la propia solicitud. Guardar en el gestor la nueva semilla y las
+   ocho reservas de la autorización firmada. Configurar el autenticador limpio.
+   La clave privada nunca se incluye en la autorización.
+4. Entregar al proceso autorizado `node scripts/custodia-plataforma.js --confirmar`
+   un objeto con `autorizacion` (la salida firmada íntegra), `password` vigente y
+   `codigo` del nuevo autenticador. Una confirmación que alcanza el canje
+   consume el reto incluso ante rechazo de firma, contraseña o código.
+   Ante un fallo técnico, verificar el registro antes de decidir un reintento.
+   Si no se confirma el resultado, conservar el cierre y conciliar el incidente.
+5. Verificar los eventos `custodia.solicitar` y `custodia.confirmar`, vinculados
+   por el ID de bloqueo. Verificar las ocho nuevas reservas, cero sesiones
+   vigentes y los permisos originales. Avisar al titular por el canal
+   independiente acordado y comprobar la recepción. No hay envío automático.
+   Solo con autorización posterior, comprobar el ingreso desde cero con un
+   código nuevo y el rechazo de la sesión previa. El permiso de dispositivo,
+   si se usa certificado de cliente, se retira y renueva por separado.
+
+La herramienta no cambia el esquema, asigna permisos ni habilita servicios.
+Ante pérdida de confianza tras la confirmación, mantener cerrado el ingreso y
+autorizar otro bloqueo del mismo titular. No restaurar sesiones anteriores.
+
+Evidencia reproducible de PANEL-001 y PANEL-002 en las pruebas de
+[autorización](../tests/unit/custodia-plataforma.test.js) y
+[recuperación en PostgreSQL](../tests/integration/postgres-custodia-plataforma.test.js).
+
+### Bloqueos posteriores a la copia de control
+
+Una [restauración del control](RESPALDOS_S3.md#recuperación-independiente-de-control_plane)
+puede coincidir con el inventario del respaldo y recuperar una identidad
+activa que se bloqueó más tarde. Mantener el panel y las altas cerrados.
+Antes de admitir tráfico, contrastar el instante del corte con un registro
+independiente de incidentes, bloqueos y revocaciones. Si falta ese registro
+o existe una diferencia sin explicar, mantener la copia aislada.
+
+Para un bloqueo posterior confirmado, conciliar la identidad por UUID y
+aplicar el bloqueo autorizado en la copia antes de iniciar la recuperación.
+Comprobar cero sesiones, retos y reservas anteriores vigentes. Vincular la
+autorización al bloqueo de ese destino y verificar que solo se consume una
+vez. La recuperación debe preservar los permisos y la contraseña, emitir
+ocho reservas nuevas y dejar cero sesiones. Conservar la trazabilidad sin
+guardar material de autenticación. El bloqueo requiere intervención expresa.
+
+El [ensayo D04 y D07](../tests/integration/postgres-custodia-restaurada.test.js)
+necesita autorización para crear y retirar bases sintéticas. Usar Node 22,
+`pg_dump` y `pg_restore` compatibles en el PATH y un clúster desechable
+sin escucha TCP. Configurar `POSTGRES_TEST_URL` para la base de mantenimiento
+`postgres` con los parámetros `host` (directorio del socket privado), `port`
+y `user` explícitos y permiso de crear bases. Ejecutar en una copia aislada.
+
+```bash
+node --test --test-concurrency=1 tests/integration/postgres-custodia-restaurada.test.js tests/integration/postgres-custodia-plataforma.test.js tests/unit/custodia-plataforma.test.js
+```
+
+Exigir que se ejecute el caso de bloqueo posterior al corte. Si se omite,
+la restauración queda pendiente. Verificar al terminar que se retiraron las
+bases del ensayo. La firma en otro proceso de la misma máquina y el paso
+TOTP simulado dejan pendientes la custodia externa y el reloj en destino.

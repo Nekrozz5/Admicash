@@ -1,0 +1,11 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SoloServicioDemoIndependiente",
+      "Effect": "Allow",
+      "Action": ["ecs:DescribeServices", "ecs:UpdateService"],
+      "Resource": "arn:aws:ecs:us-east-2:195920580707:service/ProgramaCajasEcsDev-Cluster<SufijoCluster>/ProgramaCajasEcsDev-DemoService<SufijoDemo>"
+    }
+  ]
+}

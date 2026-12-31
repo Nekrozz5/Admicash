@@ -22,3 +22,4 @@ tests
 *.key
 Dockerfile*
 docker-compose*.yml
+.agents/

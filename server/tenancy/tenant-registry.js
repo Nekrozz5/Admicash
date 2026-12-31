@@ -29,6 +29,16 @@ function validarSlug(slug) {
     return valor;
 }
 
+// La demo pública ocupa su propia ruta. Los respaldos, la recuperación y
+// el ejemplo local deben poder seguir tratando negocios llamados demo.
+function validarSlugAlta(slug, sufijo = process.env.TENANT_HOST_SUFFIX) {
+    const valor = validarSlug(slug);
+    if (valor === 'demo' && sufijo?.trim().toLowerCase() === 'admicash.com') {
+        throw new Error('El subdominio demo está reservado para la demostración.');
+    }
+    return valor;
+}
+
 // El conjunto de trim() de JavaScript incluye espacios que PostgreSQL puede
 // tratar como letras según la configuración regional de la base de control.
 const ESPACIOS_SLUG = ' \t\n\r\v\f\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
@@ -83,7 +93,7 @@ async function obtenerTenantDatabaseUrl(tenant) {
 }
 
 async function crearTenant({ nombre, slug, databaseName, databaseSecretRef = null, plan = 'standard' }) {
-    const slugNormalizado = validarSlug(slug);
+    const slugNormalizado = validarSlugAlta(slug);
     const tenantId = crypto.randomUUID();
     const pool = obtenerPoolControl();
     const { rows } = await pool.query(`
@@ -175,5 +185,6 @@ module.exports = {
     conexionTenant,
     identificarBase,
     obtenerPoolTenant,
-    validarSlug
+    validarSlug,
+    validarSlugAlta
 };

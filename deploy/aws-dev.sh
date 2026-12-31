@@ -132,11 +132,19 @@ cdk_context() {
     -c "backupBucketName=$BACKUP_BUCKET")
   if [[ -n $tunnel_secret_arn ]]; then
     cdk_args+=(-c "cloudflaredTokenSecretArn=$tunnel_secret_arn")
+    if [[ ${AWS_DEV_ALB_MODE:-auto} != enabled && ${alb_mode:-disabled} == disabled ]]; then
+      cdk_args+=(-c "demoTag=$DEMO_ECS_TAG" -c "entradaTag=$ENTRADA_TAG")
+    fi
   fi
   if [[ -n ${RESTORE_PROBE_SECRET_NAME-} ]]; then
     die "Sustituye RESTORE_PROBE_SECRET_NAME por RESTORE_PAIR=actual o RESTORE_PAIR=historica."
   fi
   cdk_args+=(-c "restorePair=${RESTORE_PAIR:-actual}")
+  if [[ ${RESTORE_PAIR:-actual} == piloto ]]; then
+    cdk_args+=(-c "restorePilotSlug=$RESTORE_PILOT_SLUG")
+  elif [[ -v RESTORE_PILOT_SLUG ]]; then
+    die "El alias del piloto solo corresponde a RESTORE_PAIR=piloto."
+  fi
   if [[ -n ${RECOVERY_IMAGE_TAG-} ]]; then
     cdk_args+=(-c "recoveryImageTag=$RECOVERY_IMAGE_TAG")
   fi
@@ -186,6 +194,29 @@ ensure_image() {
   fi
 }
 
+# La imagen de mantenimiento tiene su propia versión. Conservar la web y la entrada desplegadas.
+verificar_separacion_recovery() {
+  local repo=$1 demo estado revision coincidencias prefijo
+  [[ $desired == 1 && $running == 1 ]] || die "La web debe estar operativa antes de comparar."
+  coincidencias=$(aws ecs describe-task-definition --task-definition "$task_definition" \
+    --query "taskDefinition.[length(containerDefinitions),length(containerDefinitions[?name=='Entrada' && image=='$repo:$CANDIDATA_ENTRADA'])]" \
+    --output text) || die "No se pudo verificar la entrada."
+  [[ $coincidencias == $'3\t1' ]] || die "La entrada no corresponde a la web."
+  prefijo=$(stack_query "$ECS_STACK" "Stacks[0].Parameters[?ParameterKey=='TenantSecretPrefix'].ParameterValue | [0]")
+  [[ $prefijo == "$TENANT_SECRET_PREFIX" ]] || die "Cambió el prefijo de los negocios."
+  demo=$(stack_query "$ECS_STACK" "Stacks[0].Outputs[?OutputKey=='DemoServiceName'].OutputValue | [0]")
+  [[ $demo == "$ECS_STACK"-DemoService* && $demo != "$service" ]] || die "No se identificó la demo separada."
+  estado=$(aws ecs describe-services --cluster "$cluster" --services "$demo" \
+    --query 'services[0].[taskDefinition,desiredCount,runningCount,pendingCount]' --output text) \
+    || die "No se pudo verificar la demo."
+  revision=${estado%%$'\t'*}
+  [[ -n $revision && $estado == "$revision"$'\t0\t0\t0' ]] || die "La demo debe estar apagada y sin tareas pendientes."
+  coincidencias=$(aws ecs describe-task-definition --task-definition "$revision" \
+    --query "taskDefinition.[length(containerDefinitions),length(containerDefinitions[?name=='Demo' && image=='$repo:$DEMO_ECS_TAG'])]" \
+    --output text) || die "No se pudo verificar la imagen de la demo."
+  [[ $coincidencias == $'1\t1' ]] || die "La imagen de la demo cambió."
+}
+
 # Prepara una revisión de mantenimiento en el stack existente, sin pasar por up.
 # La ejecución del cambio revisado corresponde a otra intervención.
 recovery() {
@@ -193,9 +224,20 @@ recovery() {
   local -a cdk_args
   [[ $# == 1 && ( $action == diff || $action == plan ) ]] || die "Uso: recovery diff|plan"
   require_commands aws node npx curl
-  [[ ${RESTORE_PAIR:-actual} == actual ]] || die "Este plan requiere la pareja actual."
-  [[ ${RECOVERY_IMAGE_TAG:-restore-3.13.3-r2} == restore-3.13.3-r2 ]] || die "Imagen de recuperación imprevista."
-  local RECOVERY_IMAGE_TAG=restore-3.13.3-r2
+  if [[ ${RESTORE_PAIR:-actual} == piloto ]]; then
+    [[ ${RECOVERY_IMAGE_TAG-} == restore-3.13.3-r5 ]] || die "El piloto requiere r5."
+    node -e 'require("./scripts/lib/pareja-recuperacion").validarPiloto(process.env.RESTORE_PILOT_SLUG)' \
+      || die "Alias de piloto no válido."
+  elif [[ ${RESTORE_PAIR:-actual} != actual || -v RESTORE_PILOT_SLUG || ${RECOVERY_IMAGE_TAG-} == restore-3.13.3-r5 ]]; then
+    die "Este plan requiere la pareja original o el piloto explícito con r5."
+  fi
+  local repo="$TARGET_ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com/$ECR_REPOSITORY"
+  local ENTRADA_TAG=$ENTRADA_TAG AWS_DEV_ALB_MODE=disabled alb_mode=disabled
+  local seleccion=${RECOVERY_IMAGE_TAG:-} RECOVERY_IMAGE_TAG=${RECOVERY_IMAGE_TAG:-restore-3.13.3-r2}
+  case "$RECOVERY_IMAGE_TAG" in
+    restore-3.13.3-r2|restore-3.13.3-r4|restore-3.13.3-r5) ;;
+    *) die "Imagen de recuperación imprevista." ;;
+  esac
   if [[ $action == plan ]]; then
     [[ ${RESTORE_DIGEST-} =~ ^sha256:[0-9a-f]{64}$ ]] || die "Indica RESTORE_DIGEST con el digest ensayado."
     remote=$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids "imageTag=$RECOVERY_IMAGE_TAG" \
@@ -209,11 +251,16 @@ recovery() {
     --output text) \
     || die "No se pudo identificar la imagen web."
   read -r web tunnels <<< "$details"
-  [[ $web == "$TARGET_ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com/$ECR_REPOSITORY:v3.13.3" ]] \
-    || die "La web cambió. Revisa su versión antes de preparar mantenimiento."
+  if [[ $web == "$repo:$CANDIDATA_WEB" ]]; then
+    [[ -n $seleccion ]] || die "Indica RECOVERY_IMAGE_TAG para la web con entrada separada."
+    verificar_separacion_recovery "$repo"
+    ENTRADA_TAG=$CANDIDATA_ENTRADA
+  elif [[ $web != "$repo:v3.13.3" || $RECOVERY_IMAGE_TAG != restore-3.13.3-r2 ]]; then
+    die "Pareja de web y mantenimiento sin verificar."
+  fi
   tunnel=$(cloudflared_secret_arn) || exit 1
   [[ -z $alb_dns && $tunnels == 1 && -n $tunnel ]] || die "Este plan corresponde al servicio con túnel y sin ALB."
-  cdk_context v3.13.3 "$tunnel"
+  cdk_context "${web##*:}" "$tunnel"
   cdk_args+=(-c disableDevAlb=true --exclusively)
   if [[ $action == diff ]]; then
     npx --no-install cdk diff "$ECS_STACK" "${cdk_args[@]}" --method=template
@@ -224,9 +271,112 @@ recovery() {
   fi
 }
 
+# La actualización parte de dos servicios existentes. Comprobar antes de
+# arrancar RDS y sin reconstruir ni publicar imágenes desde este camino.
+verificar_imagenes_remotas() {
+  local cluster service alb_dns demo estado etiqueta digest esperado
+  ecs_outputs || die 'No existe el despliegue separado que requiere la candidata.'
+  demo=$(stack_query "$ECS_STACK" "Stacks[0].Outputs[?OutputKey=='DemoServiceName'].OutputValue | [0]")
+  [[ -z $alb_dns && $demo == ProgramaCajasEcsDev-DemoService* && $demo != "$service" ]] \
+    || die 'No se pudo confirmar la entrada sin ALB y la demo separada.'
+  estado=$(aws ecs describe-services --cluster "$cluster" --services "$demo" \
+    --query 'services[0].[desiredCount,runningCount,pendingCount]' --output text)
+  [[ $estado == $'0\t0\t0' ]] || die 'La demo debe estar apagada y sin tareas pendientes.'
+  for etiqueta in "$CANDIDATA_WEB" "$CANDIDATA_ENTRADA"; do
+    esperado=$ID_WEB_ENSAYADA
+    if [[ $etiqueta == "$CANDIDATA_ENTRADA" ]]; then esperado=$ID_ENTRADA_ENSAYADA; fi
+    digest=$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids "imageTag=$etiqueta" \
+      --query 'imageDetails[0].imageDigest' --output text)
+    [[ $digest == "$esperado" ]] || die "ECR difiere del ensayo de $etiqueta."
+  done
+}
+
+# El despliegue de la web no elige otra pareja ni revierte el mantenimiento.
+conservar_mantenimiento() {
+  local estado respaldo control migracion restauracion tarea datos seleccion etiqueta pareja piloto
+  local repo="$TARGET_ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com/$ECR_REPOSITORY"
+  datos=$(stack_query "$ECS_STACK" "Stacks[0].[StackStatus,
+    Outputs[?OutputKey=='BackupTaskDefinitionArn'].OutputValue | [0],
+    Outputs[?OutputKey=='ControlRecoveryTaskDefinitionArn'].OutputValue | [0],
+    Outputs[?OutputKey=='MigrationTaskDefinitionArn'].OutputValue | [0],
+    Outputs[?OutputKey=='RestoreTaskDefinitionArn'].OutputValue | [0]]") \
+    || die 'No se pudo leer la versión de mantenimiento.'
+  read -r estado respaldo control migracion restauracion <<< "$datos"
+  [[ $estado == UPDATE_COMPLETE || $estado == CREATE_COMPLETE ]] || die 'La pila de mantenimiento no está estable.'
+  local -a definiciones=()
+  for tarea in "$respaldo" "$control" "$migracion" "$restauracion"; do
+    [[ $tarea == "arn:aws:ecs:$REGION:$TARGET_ACCOUNT_ID:task-definition/"*:* ]] || die 'Falta una definición de mantenimiento.'
+    datos=$(aws ecs describe-task-definition --task-definition "$tarea" \
+      --query "taskDefinition.{estado:status,apps:containerDefinitions[].{nombre:name,imagen:image,piloto:environment[?name=='RESTORE_PILOT_SLUG']}}" \
+      --output json) || die 'No se pudo consultar el mantenimiento desplegado.'
+    definiciones+=("$datos")
+  done
+  seleccion=$(node -e '
+    const [repo, ...entradas] = process.argv.slice(1);
+    const tareas = entradas.map(d => JSON.parse(d));
+    if (tareas.some(t => t.estado !== "ACTIVE" || t.apps.length !== 1 || t.apps[0].nombre !== "App")) process.exit(1);
+    const apps = tareas.map(t => t.apps[0]);
+    const imagen = apps[0].imagen;
+    if (apps.some(a => a.imagen !== imagen)) process.exit(1);
+    const alias = apps.map(a => a.piloto ?? []);
+    if (imagen === repo + ":restore-3.13.3-r2" && alias.every(a => !a.length)) {
+      console.log("restore-3.13.3-r2 actual");
+    } else if (imagen === repo + ":restore-3.13.3-r5" && alias.slice(0,3).every(a => !a.length) && alias[3].length === 1) {
+      const piloto = require("./scripts/lib/pareja-recuperacion").validarPiloto(alias[3][0].value);
+      console.log("restore-3.13.3-r5 piloto", piloto);
+    } else process.exit(1);
+  ' "$repo" "${definiciones[@]}") || die 'Las cuatro tareas de mantenimiento no forman una revisión admitida.'
+  read -r etiqueta pareja piloto <<< "$seleccion"
+  [[ ${RECOVERY_IMAGE_TAG:-$etiqueta} == "$etiqueta" && ${RESTORE_PAIR:-$pareja} == "$pareja" &&
+     ${RESTORE_PILOT_SLUG-$piloto} == "$piloto" ]] || die 'La web debe conservar el mantenimiento desplegado.'
+  RECOVERY_IMAGE_TAG=$etiqueta
+  RESTORE_PAIR=$pareja
+  if [[ $pareja == piloto ]]; then RESTORE_PILOT_SLUG=$piloto; fi
+}
+
+# Solo lectura en AWS. Comparar exactamente la plantilla que pasó la síntesis.
+comparar_candidata() (
+  set -euo pipefail
+  umask 077
+  local alb_mode=disabled AWS_DEV_ALB_MODE=disabled
+  local ENTRADA_TAG=$CANDIDATA_ENTRADA
+  local tunel prefijo salida
+  local -a cdk_args
+  require_commands aws node npx docker curl git sha256sum mktemp
+  reject_exported_credentials
+  docker info >/dev/null
+  verify_target_account
+  [[ v$(package_version) == "$CANDIDATA_WEB" ]] || die 'La versión no coincide con la candidata.'
+  verificar_candidata
+  verificar_imagenes_remotas
+  conservar_mantenimiento
+  prefijo=$(stack_query "$ECS_STACK" "Stacks[0].Parameters[?ParameterKey=='TenantSecretPrefix'].ParameterValue | [0]")
+  [[ $prefijo == "$TENANT_SECRET_PREFIX" ]] || die 'El prefijo desplegado difiere del previsto.'
+  tunel=$(cloudflared_secret_arn)
+  [[ -n $tunel ]] || die 'La candidata requiere el túnel existente.'
+  cdk_context "$CANDIDATA_WEB" "$tunel"
+  cdk_args+=(-c disableDevAlb=true)
+  salida=$(mktemp -d "${TMPDIR:-/tmp}/programa-cajas-cdk.XXXXXXXX")
+  printf 'Directorio privado de la comparación: %s\n' "$salida"
+  npx --no-install cdk synth "$ECS_STACK" --exclusively --strict "${cdk_args[@]}" \
+    --output "$salida" --no-lookups --quiet
+  sha256sum -- "$salida/$ECS_STACK.template.json"
+  npx --no-install cdk diff "$ECS_STACK" --exclusively --method=template --app "$salida"
+)
+
+# Leer solo las etiquetas de versión. Una rotación exige comprobar el rol de nuevo.
+verificar_version_pos() {
+  local cantidad
+  cantidad=$(aws secretsmanager describe-secret --secret-id "$APP_SECRET_NAME" --region "$REGION" \
+    --query "length(values(VersionIdsToStages)[?contains(@, 'AWSCURRENT') && contains(@, 'POS_VERIFICADO')])" \
+    --output text) || die 'No se pudo confirmar la versión del secreto de aplicación.'
+  [[ $cantidad == 1 ]] || die 'Falta validar la conexión limitada del POS para la versión actual.'
+}
+
 up() {
   local version tag alb_ip host cluster service alb_dns task_definition desired running tunnel_secret_arn
   local alb_mode=${AWS_DEV_ALB_MODE:-auto} deployed_alb result
+  local ENTRADA_TAG=$ENTRADA_TAG RECOVERY_IMAGE_TAG=${RECOVERY_IMAGE_TAG:-}
   local -a cdk_args
   [[ $# == 0 || ( $# == 2 && $1 == --version ) ]] || die "Uso: up [--version X.Y.Z]"
   require_commands aws node npx docker curl
@@ -259,10 +409,19 @@ up() {
     die "El despliegue sin ALB requiere el secreto del túnel de Cloudflare."
   fi
   [[ -n $tunnel_secret_arn ]] || require_commands getent awk sort
+  if [[ $tag == "$CANDIDATA_WEB" ]]; then
+    [[ $alb_mode == disabled && -n $tunnel_secret_arn ]] \
+      || die 'La candidata requiere la demo separada y el túnel sin ALB.'
+    conservar_mantenimiento
+    ENTRADA_TAG=$CANDIDATA_ENTRADA
+    verificar_candidata
+    verificar_imagenes_remotas
+  fi
   cdk_context "$tag" "$tunnel_secret_arn"
   if [[ $alb_mode == disabled ]]; then cdk_args+=(-c disableDevAlb=true); fi
+  verificar_version_pos
   wait_for_rds
-  ensure_image "$tag"
+  if [[ $tag != "$CANDIDATA_WEB" ]]; then ensure_image "$tag"; fi
   npx cdk deploy "$ECS_STACK" "${cdk_args[@]}" \
     --parameters "$ECS_STACK:TenantSecretPrefix=$TENANT_SECRET_PREFIX" \
     --exclusively \
@@ -400,6 +559,13 @@ run_ecs_task() (
     [[ $task_definition == arn:*:ecs:us-east-2:*:task-definition/* ]] \
       || die "Despliega la revisión de ECS que declara la tarea de $operacion."
   fi
+  if [[ $operacion == restore ]]; then
+    local asignado
+    asignado=$(aws ecs describe-task-definition --task-definition "$task_definition" \
+      --query "taskDefinition.containerDefinitions[?name=='App'].environment[] | [?name=='RESTORE_PILOT_SLUG'].value" \
+      --output text) || die "No se pudo verificar la pareja de recuperación."
+    [[ $asignado == "${RESTORE_PILOT_SLUG-}" ]] || die "La tarea de restauración corresponde a otra pareja."
+  fi
   vpc=$(network_output VpcId) || exit 1
   group=$(network_output ApplicationSecurityGroupId) || exit 1
   subnets=$(aws ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" \
@@ -445,6 +611,13 @@ run_ecs_task() (
 bootstrap() {
   local slug=${1-$DEFAULT_TENANT} name=${2-${1-$DEFAULT_TENANT}}
   [[ $# -le 2 && -n $slug && -n $name ]] || die "Uso: bootstrap [slug] [nombre]"
+  # Comprobar también antes de lanzar una tarea con una imagen anterior.
+  require_commands node
+  node -e '
+    const { validarSlugAlta } = require("./server/tenancy/tenant-registry");
+    try { validarSlugAlta(process.argv[1], process.argv[2]); }
+    catch (error) { console.error(error.message); process.exitCode = 1; }
+  ' -- "$slug" "$PUBLIC_DOMAIN" || die "Se canceló el alta antes de iniciar la tarea."
   run_ecs_task bootstrap node scripts/bootstrap-tenant.js "$slug" "$name"
 }
 
@@ -533,6 +706,11 @@ control_recovery() {
 
 backup_restore() {
   require_commands node
+  if [[ ${RESTORE_PAIR:-actual} == piloto ]]; then
+    [[ -n ${RESTORE_PILOT_SLUG-} ]] || die "Falta el alias del piloto."
+  elif [[ -v RESTORE_PILOT_SLUG ]]; then
+    die "El alias requiere RESTORE_PAIR=piloto."
+  fi
   # Comparte versiones y pares permitidos con la tarea, sin arrancar la CLI ni abrir conexiones.
   node -e '
     const { validarArgumentos } = require("./scripts/restore-postgres");
@@ -566,6 +744,27 @@ provision_base() {
 
 help() {
   cat <<'EOF'
+candidate test            Construye y comprueba la web y la entrada locales sin publicar.
+candidate diff            Compara la candidata publicada con la pila ECS sin desplegar.
+panel plan-pos            Muestra el plan del rol de cajas sin conectarse a PostgreSQL.
+panel test                Empaqueta y prueba la sonda aislada sin publicar ni activar el panel.
+panel origen              Prueba D03 con dos tramos HTTPS y conector simulado, sin Docker ni red exterior.
+panel paquete             Ensaya el control y la identidad temporales en Docker aislado. No publica.
+panel plan                Comprueba imagen local y disponibilidad en ECR sin publicar.
+panel retirada            Comprueba la etiqueta remota de la sonda sin eliminar nada.
+panel plan-identidad      Comprueba la imagen ensayada de identidad y su disponibilidad en ECR.
+panel retirada-identidad  Comprueba la imagen de identidad en ECR sin borrar nada.
+panel tarea-identidad     Revisa localmente la plantilla de identidad y simula la publicación.
+panel tarea-ventana       Verifica en local la tarea persistente, sus plazos y su parada de respaldo.
+panel persistente         Prueba arranque y cierre con un control ficticio aislado. Sin nube.
+panel ventana             Prueba dos aperturas con Next, Nginx y Chromium en memoria. Sin nube.
+panel imagen-ventana      Construye la imagen privada local y comprueba el rechazo sin configuración.
+panel recuperabilidad     Lee la antigüedad del punto recuperable de RDS en Ohio. No abre el panel.
+panel jornada AAAA-MM-DD  Registra una jornada de La Paz con lecturas de RDS, sin crear respaldos.
+                          No combinar con reservas del conector ni --intervalo. Ver docs/AWS-DEV.md.
+demo test-split|split     Ensaya y despliega la demo independiente en ECS.
+demo on|off|state         Controla solo la demo independiente.
+demo test|verify|up|status|down  Operaciones del antiguo stack EC2. Ver docs/AWS-DEV.md.
 up [--version X.Y.Z]       Enciende RDS y despliega la aplicación.
 down [--yes]              Elimina el stack ECS y detiene RDS.
 status                    Muestra la versión, RDS, ECS y el ALB.
@@ -574,7 +773,11 @@ bootstrap [slug] [nombre] Crea un tenant mediante una tarea puntual de ECS.
 migrate [slug|--all]       Ejecuta backup --all y aplica el esquema a un negocio o a todos.
 backup [slug|--all]       Respalda uno o todos los tenants en S3 mediante ECS.
                           Con --all se omiten los negocios archivados cuya base ya no existe.
+                          Esta tarea puntual no inicia la vigilancia de 15 minutos.
 recovery diff|plan        Compara o prepara un cambio de mantenimiento sin ejecutarlo.
+vigilancia plantilla      Emite el JSON local de D08 para Ohio. No crea recursos ni inicia copias.
+vigilancia avisos         Emite el JSON del canal privado de alertas de D08 sin desplegarlo.
+vigilancia jornada FECHA  Genera la plantilla de una jornada de RDS en Ohio sin desplegarla.
 backup-control --apply   Guarda una versión del registro central con permisos propios.
 restore-control <clave> <VersionId> --apply   Verifica el control en una base aislada.
 backup-storage <acción>  Consulta, compara, adopta o despliega el stack S3 (status|diff|adopt|deploy).
@@ -586,9 +789,117 @@ EOF
 }
 
 command_name=${1-help}
+source deploy/demo/separada.sh
+source deploy/lib/candidata.sh
 if [[ $# -gt 0 ]]; then shift; fi
 case "$command_name" in
   help) help "$@" ;;
+  vigilancia)
+    if [[ $# == 2 && $1 == jornada ]]; then
+      require_commands node
+      exec node deploy/continuidad/jornada-rds.cjs plantilla "$2" "$TARGET_ACCOUNT_ID"
+    fi
+    [[ $# == 1 && ( $1 == plantilla || $1 == avisos ) ]] || die "Uso: vigilancia plantilla|avisos|jornada FECHA"
+    require_commands node
+    if [[ $1 == avisos ]]; then exec node deploy/continuidad/avisos-d08.cjs "$TARGET_ACCOUNT_ID"; fi
+    exec node deploy/continuidad/vigilancia-d08.cjs "$TARGET_ACCOUNT_ID"
+    ;;
+  panel)
+    if [[ ${1-} == jornada ]]; then
+      [[ $# == 2 ]] || die "Uso: panel jornada AAAA-MM-DD"
+      require_commands node flock
+      # El bloqueo se libera al terminar el proceso, incluso si se interrumpe la jornada.
+      exec 9<deploy/panel/medir-jornada.cjs
+      flock -n 9 || die "Ya hay una medición de jornada o el bloqueo no está disponible."
+      exec node deploy/panel/medir-jornada.cjs "$2"
+    fi
+    [[ $# == 1 ]] || die "Indica una sola orden de panel."
+    case "$1" in
+      plan-pos) exec node deploy/panel/rol-pos.cjs --plan ;;
+      tarea-ventana)
+        require_commands node
+        exec node --test --test-concurrency=1 tests/entrada-panel/tarea-ventana.test.cjs
+        ;;
+      persistente|ventana)
+        require_commands bwrap pg_config openssl node git tar
+        exec bash deploy/panel/probar-persistente.sh "$1"
+        ;;
+      test|plan|retirada|origen|paquete|plan-identidad|retirada-identidad|tarea-identidad|imagen-ventana|recuperabilidad) ;;
+      *) die "Uso: panel plan-pos|test|plan|retirada|origen|paquete|plan-identidad|retirada-identidad|tarea-identidad|tarea-ventana|persistente|ventana|imagen-ventana|recuperabilidad" ;;
+    esac
+    if [[ $1 == tarea-identidad ]]; then
+      require_commands node
+      exec node --test --test-concurrency=1 tests/entrada-panel/{publicacion,tarea-identidad}.test.cjs
+    fi
+    if [[ $1 == origen ]]; then
+      require_commands nginx openssl node
+      exec node --test --test-concurrency=1 tests/entrada-panel/*.test.cjs tests/unit/host-plataforma.test.js tests/unit/sesion-plataforma.test.js
+    fi
+    require_commands aws docker
+    reject_exported_credentials
+    docker info >/dev/null
+    verify_target_account
+    if [[ $1 == recuperabilidad ]]; then
+      require_commands node
+      aws rds describe-db-instances --profile "$AWS_PROFILE" --region "$REGION" \
+        --db-instance-identifier "$DB_ID" --no-paginate --output json \
+        --query 'DBInstances[].{id:DBInstanceIdentifier,estado:DBInstanceStatus,dias:BackupRetentionPeriod,punto:LatestRestorableTime}' |
+        node deploy/panel/recuperabilidad.cjs
+    elif [[ $1 == imagen-ventana ]]; then
+      require_commands tar sha256sum
+      bash deploy/panel/imagen-ventana.sh
+    elif [[ $1 == paquete ]]; then
+      require_commands git tar sha256sum openssl
+      source deploy/panel/paquete.sh
+      ensayar_paquete_panel
+    elif [[ $1 == test ]]; then
+      require_commands git tar sha256sum mktemp
+      verificar_candidata
+      source deploy/panel/ensayar.sh
+      ensayar_entrada_panel
+    else
+      AWS_CLI=aws
+      source deploy/panel/publicacion.sh
+      case "$1" in
+        plan|retirada) seleccionar_imagen_panel "$SONDA_TAG" ;;
+        plan-identidad|retirada-identidad) seleccionar_imagen_panel "$IDENTIDAD_TAG" ;;
+      esac
+      if [[ $1 == plan || $1 == plan-identidad ]]; then
+        plan_publicacion_panel
+      else
+        comprobar_repositorio_panel
+        comprobar_imagen_panel_remota
+        printf 'Solo lectura. Antes de retirar, comprobar usos en ECS y obtener autorización.\n'
+      fi
+    fi
+    ;;
+  candidate)
+    [[ $# == 1 && ( $1 == test || $1 == diff ) ]] || die "Uso: candidate test|diff"
+    if [[ $1 == diff ]]; then
+      comparar_candidata
+      exit 0
+    fi
+    require_commands aws docker node git tar sha256sum openssl
+    reject_exported_credentials
+    docker info >/dev/null
+    verify_target_account
+    ensayar_candidata
+    verificar_candidata
+    printf '%s\n' 'Comprobante de la candidata verificado.'
+    ;;
+  demo)
+    [[ $# == 1 ]] || die "Indica test, verify, up, status, down, test-split, split, state, on u off."
+    require_commands docker node
+    docker info >/dev/null
+    if [[ $1 != test && $1 != test-split ]]; then
+      require_commands aws
+      reject_exported_credentials
+      verify_target_account
+      printf 'Destino verificado: arn:aws:iam::%s:user/jairo-admin (%s)\n' "$TARGET_ACCOUNT_ID" "$REGION"
+    fi
+    source deploy/demo/operar.sh
+    demo_aislada "$1"
+    ;;
   up|down|status|logs|bootstrap|backup|migrate|recovery|backup-storage|backup-audit|backup-restore|backup-control|restore-control|provision-base)
     reject_exported_credentials
     verify_target_account

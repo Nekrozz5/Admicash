@@ -1,14 +1,18 @@
 'use client';
 
+import FilaAdaptable from './FilaAdaptable';
 import { useState } from 'react';
 import Link from 'next/link';
 import { History, AlertTriangle, ArrowRight, TrendingUp, Bike, Eye } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import ModalDetalleMovimiento from './ModalDetalleMovimiento';
 import Metas from './Metas';
+import EncabezadoDesplegable from './EncabezadoDesplegable';
 import Servicios from './Servicios';
 import { anularVentaAction } from '../../../server/actions/ventas.actions';
 import { useAdminContext } from '../_context/AdminContext';
+
+const MOVIMIENTOS_RECIENTES = 5;
 
 const GraficosFinancieros = dynamic(() => import('../GraficosFinancieros'), {
     ssr: false,
@@ -87,12 +91,15 @@ export default function TabResumen({
     const [motivoAnulacion, setMotivoAnulacion] = useState('');
     const [anulando, setAnulando] = useState(false);
     const [movimientoParaDetalle, setMovimientoParaDetalle] = useState(null);
+    const [todosLosMovimientos, setTodosLosMovimientos] = useState(false);
     const [revisionMetas, setRevisionMetas] = useState(0);
     const { actualizadoResumen, errorResumen, cargandoMetricas, errorMetricas, cargarMetricasInteligencia, adminAutenticado } = useAdminContext();
 
     const est = datos?.estadisticas;
     const cajaAuditada = datos?.cajaAuditada;
     const movimientos = datos?.movimientos || [];
+    const listaLarga = movimientos.length > 2 * MOVIMIENTOS_RECIENTES;
+    const movimientosVisibles = listaLarga && !todosLosMovimientos ? movimientos.slice(0, MOVIMIENTOS_RECIENTES) : movimientos;
 
     const itemsReposicion = metricasInteligencia?.semaforoReposicion?.items || [];
     const alertasVencimiento = metricasInteligencia?.radarVencimientos?.alertas || [];
@@ -129,9 +136,7 @@ export default function TabResumen({
     }
 
     return (
-        <div className="min-w-0 flex flex-col gap-6 [&_h3]:break-words">
-            <Metas revision={revisionMetas} />
-            <Servicios key={`servicios:${adminAutenticado?.tenantId}:${adminAutenticado?.id}:${adminAutenticado?.rol}`} />
+        <div className="min-w-0 flex flex-col gap-4 [&_h3]:break-words">
             {!actualizadoResumen ? (
             <section className="rounded-xl bg-white border border-slate-200 p-4 space-y-3">
                 <p role={errorResumen ? 'alert' : 'status'}>{errorResumen || 'Actualizando resumen del turno…'}</p>
@@ -142,7 +147,7 @@ export default function TabResumen({
                 <h2 className="font-bold text-lg">Resumen del turno</h2>
                 <p className="text-sm text-slate-700 break-words">
                     {cajaAuditada ? `Turno #${cajaAuditada.id} · ${cajaAuditada.caja_fisica_nombre || 'Caja'}` : 'Sin turno seleccionado'}
-                    {' · '}{(datos.cajasAbiertas || []).length} turnos abiertos
+                    {' · '}{datos.cajasAbiertas?.length === 1 ? '1 turno abierto' : `${datos.cajasAbiertas?.length || 0} turnos abiertos`}
                 </p>
                 {cajaAuditada?.fecha_apertura && <p className="text-xs text-slate-600">
                     Apertura: {new Date(cajaAuditada.fecha_apertura).toLocaleString('es-BO', { timeZone: 'America/La_Paz' })}
@@ -153,6 +158,7 @@ export default function TabResumen({
                     <button type="button" onClick={() => { setRevisionMetas(revision => revision + 1); cargarTodo(); }} className="min-h-[44px] px-3 rounded-lg bg-slate-900 text-white">Actualizar resumen</button>
                     <Link href="/admin/arqueos" className="min-h-[44px] inline-flex items-center px-3 rounded-lg border border-slate-300">Ver turnos</Link>
                     <Link href="/admin/inteligencia" className="min-h-[44px] inline-flex items-center px-3 rounded-lg border border-slate-300">Comparar canales y márgenes</Link>
+                    <a href="#metas-servicios" className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3">Metas y servicios</a>
                 </div>
                 {!est && <p role="status">Sin estadísticas de turno disponibles.</p>}
                 {est && Number(est.ventasTotales) === 0 && <p role="status">Sin ventas cobradas en el turno.</p>}
@@ -296,32 +302,37 @@ export default function TabResumen({
             <Card>
                 <CardHeader className="border-b border-slate-100 pb-4">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                        <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <CardTitle className="flex items-center gap-2 text-base font-bold leading-snug text-slate-900">
                             <History className="w-4 h-4 text-slate-700" />
                             <span>Movimientos del Turno #{cajaAuditada?.id || '—'} ({cajaAuditada?.caja_fisica_nombre || 'Caja Principal'})</span>
                         </CardTitle>
-                        <Badge variant="secondary">
-                            {movimientos.length} registro{movimientos.length !== 1 ? 's' : ''} auditado{movimientos.length !== 1 ? 's' : ''}
+                        <Badge variant="secondary" className="self-start">
+                            {listaLarga && !todosLosMovimientos ? `${movimientosVisibles.length} de ${movimientos.length} movimientos` :
+                                `${movimientos.length} ${movimientos.length === 1 ? 'registro auditado' : 'registros auditados'}`}
                         </Badge>
                     </div>
-                    <p className="text-xs text-slate-500 mt-1">
-                        Auditoría en tiempo real y anulación de ventas con restitución automática de inventario.
-                    </p>
+                    {listaLarga && (
+                        <EncabezadoDesplegable abierto={todosLosMovimientos} aria-controls="movimientos-resumen"
+                            disabled={todosLosMovimientos && movimientoAAnularId !== null}
+                            onClick={() => setTodosLosMovimientos(!todosLosMovimientos)}>
+                            {todosLosMovimientos ? `Mostrar solo los ${MOVIMIENTOS_RECIENTES} más recientes` : `Ver los ${movimientos.length} movimientos del turno`}
+                        </EncabezadoDesplegable>
+                    )}
                 </CardHeader>
 
                 <CardContent className="pt-4">
                     {!movimientos.length ? (
                         <p className="text-slate-500 text-sm py-6 text-center">No hay movimientos registrados en esta caja.</p>
                     ) : (
-                        <div tabIndex={0} role="region" aria-label="Movimientos del turno, tabla desplazable" className="max-w-full overflow-x-auto rounded-lg border border-slate-200 focus-visible:outline-2 focus-visible:outline-sky-600 [&_button]:min-h-[44px]">
-                            <table className="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
+                        <div id="movimientos-resumen" tabIndex={0} role="region" aria-label="Movimientos del turno" className="max-w-full overflow-x-auto rounded-lg border border-slate-200 focus-visible:outline-2 focus-visible:outline-sky-600 [&_button]:min-h-[44px]">
+                            <table className="tabla-adaptable min-w-full divide-y divide-slate-200 text-xs sm:text-sm max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
                                 <thead className="bg-slate-50/75">
                                     <tr>
                                         <th className="px-3 py-2.5 text-left font-semibold text-slate-600">ID</th>
+                                        <th className="px-3 py-2.5 text-left font-semibold text-slate-600">Monto</th>
+                                        <th className="px-3 py-2.5 text-left font-semibold text-slate-600">Tipo / Pago</th>
                                         <th className="px-3 py-2.5 text-left font-semibold text-slate-600">Fecha/Hora</th>
                                         <th className="px-3 py-2.5 text-left font-semibold text-slate-600">Operador</th>
-                                        <th className="px-3 py-2.5 text-left font-semibold text-slate-600">Tipo / Pago</th>
-                                        <th className="px-3 py-2.5 text-left font-semibold text-slate-600">Monto</th>
                                         <th className="px-3 py-2.5 text-left font-semibold text-slate-600">Cambio</th>
                                         <th className="px-3 py-2.5 text-left font-semibold text-slate-600">Estado</th>
                                         <th className="px-3 py-2.5 text-left font-semibold text-slate-600">Descripción</th>
@@ -329,23 +340,21 @@ export default function TabResumen({
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 bg-white">
-                                    {movimientos.map((m) => (
-                                        <tr
-                                            key={m.id}
+                                    {movimientosVisibles.map((m) => (
+                                        <FilaAdaptable key={m.id} tipo="ventas" nombre={`movimiento ${m.id}`}
                                             className={`transition-colors hover:bg-slate-50/80 ${
                                                 m.estado === 'anulado' ? 'opacity-55 bg-slate-50/50' : ''
                                             }`}
                                         >
-                                            <td className="px-3 py-2.5 font-mono text-slate-700">
+                                            <td aria-label={`#${m.id}`} className="px-3 py-2.5 font-mono text-slate-700">
                                                 <div className="flex items-center gap-1.5">
                                                     <span>#{m.id}</span>
                                                     {m.origen_offline === true && <Badge variant="amber" className="text-[10px]">Offline</Badge>}
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
-                                                {m.created_at ? new Date(m.created_at).toLocaleString('es-BO', { timeZone: 'America/La_Paz' }) : m.fecha_hora}
+                                            <td className="px-3 py-2.5 font-semibold text-slate-900 whitespace-nowrap">
+                                                Bs {Number(m.monto).toFixed(2)}
                                             </td>
-                                            <td className="px-3 py-2.5 font-medium text-slate-900">{m.usuario_nombre || '—'}</td>
                                             <td className="px-3 py-2.5">
                                                 <div className="flex flex-col gap-1 items-start">
                                                     <div>
@@ -360,9 +369,10 @@ export default function TabResumen({
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-2.5 font-semibold text-slate-900 whitespace-nowrap">
-                                                Bs {Number(m.monto).toFixed(2)}
+                                            <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
+                                                {m.created_at ? new Date(m.created_at).toLocaleString('es-BO', { timeZone: 'America/La_Paz' }) : m.fecha_hora}
                                             </td>
+                                            <td className="px-3 py-2.5 font-medium text-slate-900">{m.usuario_nombre || '—'}</td>
                                             <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
                                                 Bs {Number(m.cambio || 0).toFixed(2)}
                                             </td>
@@ -377,11 +387,11 @@ export default function TabResumen({
                                                 {m.descripcion}
                                             </td>
                                             <td className="px-3 py-2.5 text-center">
-                                                <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                                <div className="flex min-w-max items-center justify-center gap-1.5">
                                                     <button
                                                         type="button"
                                                         onClick={() => setMovimientoParaDetalle(m)}
-                                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:text-white bg-sky-50 hover:bg-sky-600 border border-sky-200 rounded-md transition-all shadow-sm cursor-pointer"
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-700 hover:text-white bg-teal-50 hover:bg-teal-600 border border-teal-200 rounded-md transition-all shadow-sm cursor-pointer"
                                                         title="Ver trazabilidad fiscal y física"
                                                     >
                                                         <Eye className="w-3 h-3" />
@@ -439,7 +449,7 @@ export default function TabResumen({
                                                     )}
                                                 </div>
                                             </td>
-                                        </tr>
+                                        </FilaAdaptable>
                                     ))}
                                 </tbody>
                             </table>
@@ -455,6 +465,10 @@ export default function TabResumen({
                 onClose={() => setMovimientoParaDetalle(null)}
             />
             </>}
+            <div id="metas-servicios" tabIndex={-1} className="grid scroll-mt-20 gap-4 xl:grid-cols-2 xl:items-start">
+                <Metas revision={revisionMetas} />
+                <Servicios key={`servicios:${adminAutenticado?.tenantId}:${adminAutenticado?.id}:${adminAutenticado?.rol}`} />
+            </div>
         </div>
     );
 }

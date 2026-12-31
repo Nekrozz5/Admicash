@@ -164,25 +164,25 @@ export default function TabConfigFiscal({
     }
 
     return (
-        <div className="flex flex-col gap-6 max-w-4xl">
+        <div className="flex min-w-0 flex-col gap-4">
             {/* ASISTENTE DE MODALIDAD DEL NEGOCIO */}
-            <section className="bg-white p-5 rounded-lg border-2 border-sky-600 shadow-sm">
+            <section className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
                 <h2 className="text-xl font-bold text-slate-900 mt-0 mb-1.5 flex items-center gap-2">
-                    <Settings className="w-5 h-5 text-sky-600" />
-                    <span>Configurar Modalidad de Funcionamiento del Inventario</span>
+                    <Settings className="w-5 h-5 text-primary" />
+                    <span>Modalidad de inventario</span>
                 </h2>
                 <p className="text-slate-600 text-sm mb-4">
-                    Selecciona cómo funciona el inventario de tu negocio. El sistema activará u ocultará automáticamente los campos de <strong>Fechas de Vencimiento</strong> y de <strong>Ensamblaje / Recetas de Materiales</strong> según tu modalidad.
+                    Elige una modalidad para configurar el control de vencimientos y las recetas del negocio.
                 </p>
 
                 {/* 4 Plantillas por Funcionamiento */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+                <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-3">
                     <button
                         type="button"
                         onClick={() => aplicarPlantillaModalidad('no_perecedero')}
-                        className={`flex flex-col gap-1 text-left p-3.5 rounded-lg cursor-pointer transition-all border ${
+                        className={`flex min-w-0 flex-col gap-1 rounded-xl border p-2 text-left transition-colors sm:p-3.5 [&_svg]:hidden sm:[&_svg]:block ${
                             !cfgUsaVencimiento && !cfgUsaRecetas
-                                ? 'border-2 border-sky-600 bg-sky-50 shadow-sm'
+                                ? 'border-primary bg-teal-50 ring-1 ring-primary'
                                 : 'border-slate-300 bg-white hover:border-slate-400'
                         }`}
                     >
@@ -193,15 +193,15 @@ export default function TabConfigFiscal({
                         <span className="text-xs text-slate-600">
                             Compra y venta de artículos sin vencimiento ni elaboración.
                         </span>
-                        <small className="text-sky-600 text-[11px] mt-auto font-medium">Ej: Repuestos de auto, ferretería, PC.</small>
+                        <small className="mt-auto hidden text-xs font-medium text-primary sm:block">Ej: Repuestos de auto, ferretería, PC.</small>
                     </button>
 
                     <button
                         type="button"
                         onClick={() => aplicarPlantillaModalidad('perecedero')}
-                        className={`flex flex-col gap-1 text-left p-3.5 rounded-lg cursor-pointer transition-all border ${
+                        className={`flex min-w-0 flex-col gap-1 rounded-xl border p-2 text-left transition-colors sm:p-3.5 [&_svg]:hidden sm:[&_svg]:block ${
                             cfgUsaVencimiento && !cfgUsaRecetas
-                                ? 'border-2 border-sky-600 bg-sky-50 shadow-sm'
+                                ? 'border-primary bg-teal-50 ring-1 ring-primary'
                                 : 'border-slate-300 bg-white hover:border-slate-400'
                         }`}
                     >
@@ -212,15 +212,15 @@ export default function TabConfigFiscal({
                         <span className="text-xs text-slate-600">
                             Compra y venta con fecha de vencimiento informativa.
                         </span>
-                        <small className="text-sky-600 text-[11px] mt-auto font-medium">Ej: Minimarket, farmacia, supermercado.</small>
+                        <small className="mt-auto hidden text-xs font-medium text-primary sm:block">Ej: Minimarket, farmacia, supermercado.</small>
                     </button>
 
                     <button
                         type="button"
                         onClick={() => aplicarPlantillaModalidad('ensamblaje_no_perecedero')}
-                        className={`flex flex-col gap-1 text-left p-3.5 rounded-lg cursor-pointer transition-all border ${
+                        className={`flex min-w-0 flex-col gap-1 rounded-xl border p-2 text-left transition-colors sm:p-3.5 [&_svg]:hidden sm:[&_svg]:block ${
                             !cfgUsaVencimiento && cfgUsaRecetas
-                                ? 'border-2 border-sky-600 bg-sky-50 shadow-sm'
+                                ? 'border-primary bg-teal-50 ring-1 ring-primary'
                                 : 'border-slate-300 bg-white hover:border-slate-400'
                         }`}
                     >
@@ -231,15 +231,15 @@ export default function TabConfigFiscal({
                         <span className="text-xs text-slate-600">
                             Une piezas o materiales no perecederos para armar productos.
                         </span>
-                        <small className="text-sky-600 text-[11px] mt-auto font-medium">Ej: Carpintería, armado de PCs, talleres.</small>
+                        <small className="mt-auto hidden text-xs font-medium text-primary sm:block">Ej: Carpintería, armado de PCs, talleres.</small>
                     </button>
 
                     <button
                         type="button"
                         onClick={() => aplicarPlantillaModalidad('elaboracion_perecedera')}
-                        className={`flex flex-col gap-1 text-left p-3.5 rounded-lg cursor-pointer transition-all border ${
+                        className={`flex min-w-0 flex-col gap-1 rounded-xl border p-2 text-left transition-colors sm:p-3.5 [&_svg]:hidden sm:[&_svg]:block ${
                             cfgUsaVencimiento && cfgUsaRecetas
-                                ? 'border-2 border-sky-600 bg-sky-50 shadow-sm'
+                                ? 'border-primary bg-teal-50 ring-1 ring-primary'
                                 : 'border-slate-300 bg-white hover:border-slate-400'
                         }`}
                     >
@@ -250,11 +250,11 @@ export default function TabConfigFiscal({
                         <span className="text-xs text-slate-600">
                             Recetas con ingredientes que tienen caducidad.
                         </span>
-                        <small className="text-sky-600 text-[11px] mt-auto font-medium">Ej: Cafetería, restaurante, panadería.</small>
+                        <small className="mt-auto hidden text-xs font-medium text-primary sm:block">Ej: Cafetería, restaurante, panadería.</small>
                     </button>
                 </div>
 
-                <form onSubmit={handleGuardarConfiguracion} className="flex flex-col gap-4 bg-slate-50 p-4 rounded-lg border border-slate-200">
+                <form onSubmit={handleGuardarConfiguracion} className="flex min-w-0 flex-col gap-3 rounded-xl bg-slate-50 p-3 sm:p-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <label className="text-sm font-semibold text-slate-800 flex flex-col gap-1">
                             Nombre del Negocio:
@@ -285,7 +285,7 @@ export default function TabConfigFiscal({
                                 type="checkbox"
                                 checked={cfgUsaVencimiento}
                                 onChange={(e) => setCfgUsaVencimiento(e.target.checked)}
-                                className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                                className="mt-0.5 rounded border-slate-300 text-primary focus:ring-sky-500"
                             />
                             <span>
                                 <strong>Control de Fechas de Vencimiento:</strong> Permite registrar una fecha informativa de vencimiento en insumos (desactívalo para madera, repuestos de auto, piezas de PC o ferretería).
@@ -297,7 +297,7 @@ export default function TabConfigFiscal({
                                 type="checkbox"
                                 checked={cfgUsaRecetas}
                                 onChange={(e) => setCfgUsaRecetas(e.target.checked)}
-                                className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                                className="mt-0.5 rounded border-slate-300 text-primary focus:ring-sky-500"
                             />
                             <span>
                                 <strong>Control de Ensamblaje / Recetas de Materiales (BOM):</strong> Habilita la bolsa de materiales/insumos para productos que se fabrican o ensamblan a partir de componentes.
@@ -310,7 +310,7 @@ export default function TabConfigFiscal({
                                 checked={cfgHabilitaDelivery}
                                 disabled={!esPropietarioODeveloper}
                                 onChange={(e) => setCfgHabilitaDelivery(e.target.checked)}
-                                className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="mt-0.5 rounded border-slate-300 text-primary focus:ring-sky-500 disabled:opacity-50 disabled:cursor-not-allowed"
                             />
                             <div className="flex flex-col gap-0.5">
                                 <div className="flex items-center gap-2 flex-wrap">
@@ -328,7 +328,7 @@ export default function TabConfigFiscal({
                         </label>
                     </div>
 
-                    <Button type="submit" className="self-start bg-sky-600 hover:bg-sky-700 text-white font-bold mt-2">
+                    <Button type="submit" className="accion-principal mt-1 h-auto max-w-full whitespace-normal sm:self-start">
                         Guardar Modalidad y Continuar
                     </Button>
                 </form>
@@ -340,7 +340,7 @@ export default function TabConfigFiscal({
             )}
 
             {/* SECCIÓN CONFIGURACIÓN CONTABLE Y RÉGIMEN FISCAL */}
-            <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
+            <section className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
                 <div className="flex justify-between items-center mb-1 flex-wrap gap-2">
                     <h3 className="text-lg font-bold text-slate-900 m-0 flex items-center gap-2">
                         <Receipt className="w-5 h-5 text-slate-700" />
@@ -363,8 +363,8 @@ export default function TabConfigFiscal({
                     Define las tasas tributarias aplicadas a los movimientos del negocio. Puedes alternar entre <strong>Control Interno (RTS)</strong> y <strong>Régimen General (IVA / IT)</strong>.
                 </p>
 
-                <form onSubmit={handleGuardarConfiguracionContable} className="flex flex-col gap-4 bg-slate-50 p-4 rounded-lg border border-slate-200">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                <form onSubmit={handleGuardarConfiguracionContable} className="flex min-w-0 flex-col gap-3 rounded-xl bg-slate-50 p-3 sm:p-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         <label className="text-sm font-semibold text-slate-800 flex flex-col gap-1">
                             Régimen del Negocio:
                             <select
@@ -437,7 +437,7 @@ export default function TabConfigFiscal({
                                 type="checkbox"
                                 checked={cfgEmiteFactura}
                                 onChange={(e) => setCfgEmiteFactura(e.target.checked)}
-                                className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                                className="rounded border-slate-300 text-primary focus:ring-sky-500"
                             />
                             <span>Habilitar emisión de Factura Formal (con NIT/CI y Razón Social)</span>
                         </label>
@@ -446,19 +446,19 @@ export default function TabConfigFiscal({
                                 type="checkbox"
                                 checked={cfgUsaRespaldoComprasEgresos}
                                 onChange={(e) => setCfgUsaRespaldoComprasEgresos(e.target.checked)}
-                                className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                                className="rounded border-slate-300 text-primary focus:ring-sky-500"
                             />
                             <span>Permitir registrar factura en Compras y Gastos (Crédito Fiscal)</span>
                         </label>
                     </div>
 
-                    <Button type="submit" className="self-start bg-slate-900 hover:bg-slate-800 text-white font-bold mt-2">
+                    <Button type="submit" className="accion-principal mt-1 h-auto max-w-full whitespace-normal sm:self-start">
                         Actualizar Configuración Contable
                     </Button>
                 </form>
             </section>
             {esPropietarioODeveloper && (
-                <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
+                <section className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
                     <h2 className="text-lg font-bold text-slate-900">Proveedor fiscal por negocio</h2>
                     <p className="text-sm text-slate-600 mt-1 mb-4">La clave de Factura.bo se configura en el servidor para este negocio. Nunca se muestra en el POS. La emisión requiere autorización fiscal y validación piloto.</p>
                     <form onSubmit={handleGuardarProveedorFiscal} className="grid gap-3 sm:grid-cols-2">
@@ -475,12 +475,12 @@ export default function TabConfigFiscal({
                             <label><input type="checkbox" checked={modalidadAutorizada} onChange={(e) => setModalidadAutorizada(e.target.checked)} /> Modalidad en línea autorizada por el SIN</label>
                             <label><input type="checkbox" checked={proveedorHabilitado} onChange={(e) => setProveedorHabilitado(e.target.checked)} /> Habilitar Factura.bo para este negocio</label>
                         </div>
-                        <Button type="submit" className="self-start">Guardar proveedor fiscal</Button>
+                        <Button type="submit" className="min-h-11 max-w-full whitespace-normal sm:self-start">Guardar proveedor fiscal</Button>
                     </form>
                 </section>
             )}
             {cfgRegimenTributario === 'regimen_general' && (
-                <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
+                <section className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
                     <h2 className="text-lg font-bold text-slate-900">Homologación fiscal de productos</h2>
                     <p className="text-sm text-slate-600 mb-3">Use los códigos asignados en los catálogos SIN. Una venta con productos sin homologar queda pendiente.</p>
                     <form onSubmit={handleGuardarCodigoProducto} className="grid gap-3 sm:grid-cols-2">
@@ -498,7 +498,7 @@ export default function TabConfigFiscal({
                         <Input placeholder="Código de producto" value={codigoProductoFiscal} onChange={(e) => setCodigoProductoFiscal(e.target.value)} required />
                         <Input type="number" min="1" placeholder="Código SIN" value={codigoSin} onChange={(e) => setCodigoSin(e.target.value)} required />
                         <Input type="number" min="1" placeholder="Unidad SIN" value={unidadSin} onChange={(e) => setUnidadSin(e.target.value)} required />
-                        <Button type="submit" className="self-start">Guardar códigos fiscales</Button>
+                        <Button type="submit" className="min-h-11 max-w-full whitespace-normal sm:self-start">Guardar códigos fiscales</Button>
                     </form>
                 </section>
             )}

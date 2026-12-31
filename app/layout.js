@@ -1,19 +1,21 @@
+import '@fontsource-variable/inter';
 import './globals.css';
+import icono from '@/biblioteca-imagenes/correccion/admicash-5-icono-192.png';
 import ConexionServidor from '@/components/ConexionServidor';
 import LimpiadorCacheCliente from '@/components/LimpiadorCacheCliente';
 
 export const metadata = {
-  title: 'Control de Cajas',
+  title: 'Admicash · Control de cajas',
   description: 'Sistema de punto de venta y control de caja',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'POS Cajas',
+    title: 'Admicash',
   },
   icons: {
-    icon: '/icons/icon-192.svg',
-    apple: '/icons/icon-192.svg',
+    icon: icono.src,
+    apple: icono.src,
   },
   other: {
     google: 'notranslate',
@@ -21,7 +23,7 @@ export const metadata = {
 };
 
 export const viewport = {
-  themeColor: '#0f172a',
+  themeColor: '#012233',
 };
 
 export default function RootLayout({ children }) {

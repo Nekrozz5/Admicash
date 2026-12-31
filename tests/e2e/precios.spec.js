@@ -17,8 +17,10 @@ test('AO · precios efectivos, comprobante, corrección y recuperación de consu
   const desde = historial.getByLabel('Desde', { exact: true });
   const hasta = historial.getByLabel('Hasta', { exact: true });
   const error = historial.getByRole('alert');
+  const desplegarPrecios = historial.getByRole('button', { name: /Historial de precios por proveedor/ });
   const seleccionarInsumo = historial.getByRole('combobox', { name: 'Insumo', exact: true });
   async function elegirInsumo() {
+    if (await desplegarPrecios.getAttribute('aria-expanded') === 'false') await desplegarPrecios.press('Enter');
     await expect(seleccionarInsumo).toBeVisible();
     await seleccionarInsumo.selectOption({ label: 'Harina historial E2E' });
   }
@@ -28,6 +30,8 @@ test('AO · precios efectivos, comprobante, corrección y recuperación de consu
     WHERE i.nombre = 'Harina historial E2E' AND m.tipo = 'compra' ORDER BY m.id
   `);
 
+  await expect(desplegarPrecios).toHaveAttribute('aria-expanded', 'false');
+  await expect(seleccionarInsumo).toBeHidden();
   await ordenes.getByRole('button', { name: 'Consultar órdenes' }).click();
   await ordenes.getByRole('button', { name: 'Nueva orden' }).click();
   await ordenes.getByLabel('Proveedor', { exact: true }).fill('Distribuidora de harina E2E');
@@ -49,6 +53,10 @@ test('AO · precios efectivos, comprobante, corrección y recuperación de consu
     return route.abort('failed');
   };
   await elegirInsumo();
+  await desplegarPrecios.press('Space');
+  await expect(seleccionarInsumo).toBeHidden();
+  await desplegarPrecios.press('Enter');
+  await expect(seleccionarInsumo.locator('option:checked')).toHaveText('Harina historial E2E');
   await page.route('**/admin/insumos', falloConsulta);
   await buscar.focus();
   await page.keyboard.press('Shift+Tab');
@@ -117,8 +125,15 @@ test('AO · precios efectivos, comprobante, corrección y recuperación de consu
   await buscar.click();
   await expect(filas).toHaveCount(2);
 
-  await page.getByRole('button', { name: /Historial y Auditoría de Kardex/ }).click();
+  const desplegarKardex = page.getByRole('button', { name: /Desplegar Kardex|Ocultar Kardex/ });
+  await page.getByRole('link', { name: 'Kardex', exact: true }).click();
+  await expect(desplegarKardex).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: 'Contraer historial', exact: true }).click();
+  await expect(desplegarKardex).toBeFocused();
+  await expect(desplegarKardex).toHaveAttribute('aria-expanded', 'false');
+  await desplegarKardex.press('Enter');
   async function corregir(id, total) {
+    await page.getByRole('button', { name: new RegExp(`Ver detalles de movimiento ${id} de `) }).click();
     const fila = page.getByRole('row').filter({ has: page.getByRole('cell', { name: `#${id}`, exact: true }) });
     await fila.getByRole('button', { name: 'Corregir digitación' }).click();
     await page.getByLabel('Costo total pagado correcto (Bs):').fill(total);

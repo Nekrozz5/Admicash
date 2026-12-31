@@ -92,7 +92,7 @@ export default function VentasEnEspera({ espera, productos, carritoOcupado, posO
     const vista = espera.revision?.vista;
 
     return (
-        <div className="space-y-2" aria-label="Pedidos en espera">
+        <div className="flex min-w-0 flex-col gap-2" aria-label="Pedidos en espera">
             <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" className={tactil}
                     disabled={desactivado || !carritoOcupado || espera.activo?.cobrado || espera.activo?.perdido}
@@ -122,7 +122,7 @@ export default function VentasEnEspera({ espera, productos, carritoOcupado, posO
 
             <dialog ref={dialogo} aria-labelledby="titulo-ventas-espera"
                 onCancel={e => { e.preventDefault(); cerrar(); }}
-                className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xl backdrop:bg-slate-950/50 sm:p-6">
+                className="m-auto max-h-[88dvh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xl backdrop:bg-slate-950/50 sm:p-6">
                 {abierto && (
                     <div className="space-y-4">
                         <h2 id="titulo-ventas-espera" ref={titulo} tabIndex={-1} className="text-lg font-bold">{tituloDialogo}</h2>

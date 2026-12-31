@@ -1,5 +1,7 @@
 'use client';
 
+import AccionFila from '@/components/AccionFila';
+import { ShoppingBag, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { agendaRetiroAction, recuperarRetiroAction, reservarRetiroAction, reprogramarRetiroAction,
     marcarListoRetiroAction, cancelarRetiroAction, cobrarRetiroAction } from '@/server/actions/retiro.actions';
@@ -27,8 +29,8 @@ function Franja({ inicial, enviar, etiqueta }) {
         const datos = new FormData(evento.currentTarget);
         enviar({ dia: datos.get('dia'), desde: datos.get('desde'), hasta: datos.get('hasta') });
     }}>
-        <div className="grid gap-2 sm:grid-cols-3">
-            <label>Fecha de retiro<input name="dia" type="date" required defaultValue={inicial.dia} className={campo} /></label>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 [&_input[type=time]]:px-1 sm:[&_input[type=time]]:px-3">
+            <label className="col-span-full sm:col-span-1">Fecha de retiro<input name="dia" type="date" required defaultValue={inicial.dia} className={campo} /></label>
             <label>Desde<input name="desde" type="time" required defaultValue={inicial.desde} className={campo} /></label>
             <label>Hasta<input name="hasta" type="time" required defaultValue={inicial.hasta} className={campo} /></label>
         </div>
@@ -37,7 +39,7 @@ function Franja({ inicial, enviar, etiqueta }) {
     </form>;
 }
 
-function EditorReserva({ productos, dia, reservar }) {
+function EditorReserva({ productos, dia, reservar, dialogo }) {
     const [id, setId] = useState('');
     const [lineas, setLineas] = useState([]);
     const [error, setError] = useState('');
@@ -59,7 +61,7 @@ function EditorReserva({ productos, dia, reservar }) {
     }
     return <div className="space-y-4">
         <p>El pedido se cobra al retirar. La reserva conserva los artículos y sus opciones sin apartar existencias.</p>
-        <label>Producto<select aria-label="Producto" className={campo} value={id} onChange={e => { setId(e.target.value); setError(''); }}>
+        <label className="block">Producto<select aria-label="Producto" className={campo} value={id} onChange={e => { setId(e.target.value); setError(''); }}>
             <option value="">Selecciona un producto</option>
             {productos.filter(p => p.esta_vigente !== false).map(p => <option key={p.id} value={p.id}>{p.nombre} · {bs(p.precio)}</option>)}
         </select></label>
@@ -78,9 +80,10 @@ function EditorReserva({ productos, dia, reservar }) {
             {error && <p role="alert">{error}</p>}
             <button disabled={lineas.length >= 100} className={boton}>Añadir artículo</button>
         </form>}
-        {lineas.map((linea, i) => <div key={i} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-            <span>{linea.cantidad} × {linea.nombre} {linea.opciones.map(op => op.nombre).join(', ')}</span>
-            <button className={boton} onClick={() => setLineas(actual => actual.filter((_, j) => i !== j))}>Quitar {linea.nombre}</button>
+        {lineas.map((linea, i) => <div key={i} className="flex items-center justify-between gap-2 border-t pt-2">
+            <span className="min-w-0 break-words">{linea.cantidad} × {linea.nombre} {linea.opciones.map(op => op.nombre).join(', ')}</span>
+            <AccionFila accion="Quitar" objeto={linea.nombre} contenedor={dialogo}
+                onClick={() => setLineas(actual => actual.filter((_, j) => i !== j))} />
         </div>)}
         {!!lineas.length && <Franja inicial={{ dia }} etiqueta="Confirmar reserva" enviar={franja => reservar({ ...franja,
             items: lineas.map(l => ({ productoId: l.productoId, cantidad: l.cantidad, modificadores: l.opciones.map(o => o.id) })) })} />}
@@ -246,13 +249,16 @@ export default function Retiro() {
     const cambiar = (tipo, datos = {}) => enviar(tipo, { ...datosPedido, ...datos });
 
     return <>
-        <button ref={disparador} className={boton + ' bg-white'} onClick={abrir}
-            disabled={posOcupado || ventasEnEspera.ocupado}>{intento ? 'Recuperar operación de retiro' : 'Pedidos para recoger'}</button>
+        <button ref={disparador} className="canal-venta" onClick={abrir}
+            disabled={posOcupado || ventasEnEspera.ocupado}><ShoppingBag className="size-4" />{intento ? 'Recuperar operación de retiro' : 'Pedidos para recoger'}</button>
         <dialog ref={dialogo} aria-labelledby="titulo-retiro" onCancel={e => { e.preventDefault(); cerrar(); }}
-            className="fixed m-auto max-h-[90dvh] w-[calc(100%-1rem)] max-w-3xl overflow-y-auto rounded-2xl bg-white p-4 shadow-xl backdrop:bg-slate-900/60 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                <h2 id="titulo-retiro" ref={titulo} tabIndex={-1} className="text-xl font-bold">Pedidos para recoger</h2>
-                <button className={boton} disabled={cargando || Boolean(intento)} onClick={cerrar}>Cerrar agenda</button>
+            className="fixed m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto rounded-2xl bg-white px-3 pb-3 text-sm shadow-xl backdrop:bg-slate-900/60 sm:px-5 sm:pb-5">
+            <div className="sticky top-0 z-10 mb-3 flex items-center justify-between gap-2 border-b bg-white py-2">
+                <h2 id="titulo-retiro" ref={titulo} tabIndex={-1} className="text-base font-semibold sm:text-lg">Pedidos para recoger</h2>
+                <button aria-label="Cerrar agenda" className="grid size-11 shrink-0 place-items-center rounded-xl hover:bg-slate-100 disabled:opacity-50"
+                    disabled={cargando || Boolean(intento)} onClick={cerrar}>
+                    <X className="size-5" />
+                </button>
             </div>
             {mensaje && <p role="status" className="mb-3 rounded-lg bg-emerald-50 p-3 wrap-anywhere">{mensaje}</p>}
             {error && <p role="alert" className="mb-3 rounded-lg bg-rose-50 p-3 text-rose-900 wrap-anywhere">{error}</p>}
@@ -265,7 +271,7 @@ export default function Retiro() {
             </div> : null}
             <fieldset hidden={Boolean(intento)} disabled={cargando || !conectado || Boolean(intento)} className="space-y-4 min-w-0">
                 {vista === 'agenda' ? <>
-                    <form className="grid gap-2 sm:grid-cols-2" onSubmit={e => { e.preventDefault(); agenda(); }}>
+                    <form className="grid grid-cols-[minmax(9.5rem,1fr)_minmax(0,1fr)] gap-2 [&>label]:min-w-0 [&>button]:px-2" onSubmit={e => { e.preventDefault(); agenda(); }}>
                         <label>Día de agenda<input type="date" required className={campo} value={dia} onChange={e => { setDia(e.target.value); setFilas(null); }} /></label>
                         <label>Referencia<input className={campo} value={referencia} onChange={e => { setReferencia(e.target.value); setFilas(null); }} maxLength={12} /></label>
                         <button className={principal}>Consultar agenda</button>
@@ -280,7 +286,7 @@ export default function Retiro() {
                     </div>)}
                 </> : <>
                     <button className={boton} onClick={() => agenda()}>Volver a la agenda</button>
-                    {vista === 'nuevo' ? <EditorReserva productos={productos} dia={dia} reservar={datos => enviar('reservar', datos)} /> : <>
+                    {vista === 'nuevo' ? <EditorReserva dialogo={dialogo} productos={productos} dia={dia} reservar={datos => enviar('reservar', datos)} /> : <>
                         <button className={boton} onClick={() => recuperar(refDetalle)}>Actualizar pedido</button>
                         {pedido && <div className="space-y-3" key={revision}>
                             <h3 className="font-bold text-lg">{pedido.referencia} · {estados[pedido.estado]}</h3>

@@ -1,5 +1,6 @@
 'use client';
 
+import AccionFila from '@/components/AccionFila';
 import { useState, useEffect } from 'react';
 import {
     Card,
@@ -29,7 +30,6 @@ import {
     Mail,
     Send,
     Plus,
-    Trash2,
     CheckCircle2,
     AlertCircle,
     RefreshCw,
@@ -681,17 +681,8 @@ export default function TabConfiguracionCorreos({
                                                     </>
                                                 )}
 
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => handleEliminarDestinatario(dest)}
-                                                    disabled={ocupado}
-                                                    className="h-7 w-7 p-0 text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                                                    title="Eliminar destinatario"
-                                                >
-                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                </Button>
+                                                <AccionFila accion="Eliminar" objeto={`destinatario ${dest.email}`}
+                                                    disabled={ocupado} onClick={() => handleEliminarDestinatario(dest)} />
                                             </div>
                                         </div>
                                     );

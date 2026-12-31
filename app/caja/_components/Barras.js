@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ScanBarcode } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { resolverCodigoBarrasAction } from '@/server/actions/catalogo.actions';
@@ -93,15 +94,16 @@ export default function Barras() {
     }
 
     return (
-        <div className="mb-3 min-w-0">
-            <label htmlFor="codigo-pos" className="mb-1 block text-sm font-semibold text-slate-800">
+        <div className="min-w-0">
+            <label htmlFor="codigo-pos" className="sr-only">
                 Escanear código
             </label>
-            <div className="flex gap-2">
+            <div className="relative flex items-center gap-2">
+                <ScanBarcode aria-hidden="true" className="pointer-events-none absolute left-3 size-5 text-slate-500" />
                 <Input id="codigo-pos" data-captura-barras ref={campo} type="text" autoComplete="off"
-                    spellCheck={false} autoCapitalize="none" placeholder="Código + Enter"
+                    spellCheck={false} autoCapitalize="none" placeholder="Escanear código"
                     aria-describedby="estado-lectura" disabled={bloqueada || opcionesDeLectura}
-                    className="h-11 min-w-0 flex-1 bg-white font-mono text-base"
+                    className="h-11 min-w-0 flex-1 rounded-xl bg-white pl-10 text-base"
                     onFocus={() => {
                         reanudar.current?.();
                         reanudar.current = null;
@@ -120,11 +122,11 @@ export default function Barras() {
                         if (!evento.repeat) enviar();
                     }}
                 />
-                <Button type="button" className="min-h-11" disabled={bloqueada || opcionesDeLectura}
+                <Button type="button" variant="outline" className="min-h-11 rounded-xl px-4" disabled={bloqueada || opcionesDeLectura}
                     onClick={enviar}>Agregar</Button>
             </div>
             <p id="estado-lectura" role="status" aria-atomic="true"
-                className={`mt-1 min-h-5 break-words text-sm ${aviso?.error ? 'text-rose-800' : 'text-slate-700'}`}>
+                className={`mt-1 empty:hidden break-words text-sm ${aviso?.error ? 'text-rose-800' : 'text-slate-700'}`}>
                 {aviso?.error || aviso?.mensaje}
             </p>
         </div>

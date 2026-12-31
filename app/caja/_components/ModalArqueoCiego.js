@@ -96,10 +96,9 @@ export default function ModalArqueoCiego({
     }
 
     const contenidoFormulario = (
-        <form onSubmit={handleCerrarCaja} className="space-y-4 text-slate-800">
+        <form onSubmit={handleCerrarCaja} className="space-y-3 text-slate-800">
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 leading-relaxed">
-                Cuenta todos los billetes y monedas físicas del cajón e ingresa el monto total exacto.
-                Una vez cerrada la caja, solo el Administrador podrá volver a abrirla y revisar el cuadre.
+                Cuenta los billetes y las monedas del cajón. Tras el cierre, solo Administración puede reabrir la caja y revisar el cuadre.
             </div>
 
             {ventasEnEspera.aviso && <p role="alert" className="break-words text-sm text-red-700">{ventasEnEspera.aviso}</p>}
@@ -108,7 +107,7 @@ export default function ModalArqueoCiego({
                     Pedidos en espera ({ventasEnEspera.borradores.length}). Resuélvelos o confirma cada descarte en el POS.
                 </p>
             )}
-            <label className="text-xs font-bold text-slate-700 flex flex-col gap-1">
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-slate-700">
                 <span className="flex items-center gap-1.5">
                     <Banknote className="w-4 h-4 text-emerald-600" />
                     <span>Efectivo Físico Real Contado en Cajón (Bs):</span>
@@ -118,14 +117,14 @@ export default function ModalArqueoCiego({
                     step="0.01"
                     min="0"
                     required
-                    placeholder="Ingresa el monto físico contado..."
+                    placeholder="Monto contado"
                     value={efectivoReal}
                     onChange={(e) => setEfectivoReal(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border-2 border-slate-300 bg-white text-base font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-base font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
                 />
             </label>
 
-            <label className="text-xs font-bold text-slate-700 flex flex-col gap-1">
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-slate-700">
                 <span className="flex items-center gap-1.5">
                     <QrCode className="w-4 h-4 text-sky-600" />
                     <span>Total QR Conciliado en Extracto Bancario (Bs, Opcional):</span>
@@ -134,7 +133,7 @@ export default function ModalArqueoCiego({
                     type="number"
                     step="0.01"
                     min="0"
-                    placeholder="Opcional: monto QR verificado en cuenta..."
+                    placeholder="Monto QR verificado"
                     value={qrRealCierre}
                     onChange={(e) => setQrRealCierre(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-sky-400"
@@ -157,18 +156,18 @@ export default function ModalArqueoCiego({
                 </div>
             )}
 
-            <label className="text-xs font-bold text-slate-700 flex flex-col gap-1">
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-slate-700">
                 <span>Observaciones de Cierre (obligatorias si hay diferencia):</span>
                 <input
                     type="text"
-                    placeholder="Ej. Billete deteriorado, corte de luz, nota al administrador..."
+                    placeholder="Ej. Billete deteriorado"
                     value={observacionesCierre}
                     onChange={(e) => setObservacionesCierre(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-sky-400"
                 />
             </label>
 
-            <div className="flex gap-2.5 pt-2 border-t border-slate-200 justify-end items-center">
+            <div className="acciones-ventana">
                 {isModal && onClose && (
                     <button
                         type="button"
@@ -193,11 +192,11 @@ export default function ModalArqueoCiego({
 
     if (isModal) {
         return (
-            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-                <div role="dialog" aria-modal="true" aria-labelledby="titulo-modal-arqueo" className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-[520px] w-full max-h-[92vh] flex flex-col overflow-hidden">
-                    <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center shrink-0">
+            <div className="fondo-ventana">
+                <div role="dialog" aria-modal="true" aria-labelledby="titulo-modal-arqueo" className="ventana max-w-lg">
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-200">
                         <div>
-                            <h3 id="titulo-modal-arqueo" className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <h3 id="titulo-modal-arqueo" className="flex items-center gap-2 text-base font-semibold sm:text-lg">
                                 <Lock className="w-5 h-5 text-slate-700" />
                                 <span>Cerrar Turno #{cajaAbierta?.id} (Arqueo Ciego)</span>
                             </h3>
@@ -217,7 +216,7 @@ export default function ModalArqueoCiego({
                             </button>
                         )}
                     </div>
-                    <div className="p-5 overflow-y-auto">
+                    <div className="cuerpo-ventana">
                         {contenidoFormulario}
                     </div>
                 </div>
@@ -226,7 +225,7 @@ export default function ModalArqueoCiego({
     }
 
     return (
-        <section className="bg-white rounded-xl border border-slate-200 shadow-xs p-6 max-w-[540px]">
+        <section className="mx-auto w-full max-w-lg rounded-xl border bg-white p-4 sm:p-6">
             <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
                 <Lock className="w-5 h-5 text-slate-700" />
                 <span>Cerrar Turno (Arqueo Ciego)</span>

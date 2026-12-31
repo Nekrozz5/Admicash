@@ -311,8 +311,8 @@ function UsuariosCajas({
     }
 
     return (
-        <div className="flex min-w-0 flex-col gap-6 [overflow-wrap:anywhere]">
-            {verCupos && <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
+        <div className="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
+            {verCupos && <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-3 sm:p-5 shadow-sm"
                 aria-labelledby="plazas-locales">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 id="plazas-locales" className="text-lg font-bold text-slate-900">Plazas de este negocio</h3>
@@ -334,7 +334,7 @@ function UsuariosCajas({
             </div>}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
                 {/* REGISTRAR NUEVO USUARIO */}
-                <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
+                <section className="bg-white p-3 sm:p-5 rounded-xl border border-slate-200">
                     <h3 className="text-lg font-bold text-slate-900 mt-0 mb-1">Registrar Nuevo Usuario</h3>
                     <p className="text-xs text-slate-600 mb-4">
                         Jerarquía activa: <strong>Propietario(a)</strong> &gt; <strong>Administrador</strong> &gt; <strong>Cajero</strong>.
@@ -371,7 +371,7 @@ function UsuariosCajas({
                                 <option value="propietario">Propietario(a) — Exclusivo Desarrollador</option>
                             )}
                         </select>
-                        <Button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white font-bold mt-1">
+                        <Button type="submit" className="min-h-11 rounded-xl bg-primary hover:bg-teal-800 text-white font-semibold mt-1">
                             Crear Usuario
                         </Button>
                       </fieldset>
@@ -393,7 +393,7 @@ function UsuariosCajas({
                 </section>
 
                 {/* DIRECTORIO DE USUARIOS */}
-                <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
+                <section className="bg-white p-3 sm:p-5 rounded-xl border border-slate-200">
                     <div className="flex justify-between items-center flex-wrap gap-2 mb-3">
                         <h3 className="text-lg font-bold text-slate-900 m-0">Directorio de Usuarios y Control de PIN</h3>
                         {adminAutenticado?.rol === 'developer' && (
@@ -508,8 +508,8 @@ function UsuariosCajas({
                                 onChange={(e) => setNuevoPinInput(e.target.value)}
                                 className="bg-white h-9"
                             />
-                            <div className="flex gap-2 mt-1">
-                                <Button type="submit" size="sm" className="bg-blue-600 hover:bg-blue-700 text-white font-bold">
+                            <div className="mt-1 flex flex-wrap gap-2">
+                                <Button type="submit" size="sm" className="min-h-11 rounded-xl bg-primary hover:bg-teal-800 text-white font-semibold">
                                     Guardar Nuevo PIN
                                 </Button>
                                 <Button type="button" size="sm" variant="secondary" onClick={() => setUsuarioCambioPin(null)}>
@@ -522,7 +522,7 @@ function UsuariosCajas({
             </div>
 
             {/* SECCIÓN ESTACIONES FÍSICAS DE CAJA */}
-            <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
+            <section className="bg-white p-3 sm:p-5 rounded-xl border border-slate-200">
                 <div className="flex justify-between items-center flex-wrap gap-3 mb-3">
                     <div>
                         <h3 className="text-lg font-bold text-slate-900 m-0">Estaciones Físicas de Caja (Puntos de Venta)</h3>
@@ -530,7 +530,7 @@ function UsuariosCajas({
                             Gestiona las estaciones de cobro del local. Se requiere al menos una caja física activa para operar.
                         </p>
                     </div>
-                    <form onSubmit={handleCrearCajaFisica} className="flex flex-wrap gap-2 items-center sm:flex-nowrap">
+                    <form onSubmit={handleCrearCajaFisica} className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
                         <Input
                             type="text"
                             value={nuevaCajaFisicaNombre}
@@ -538,7 +538,7 @@ function UsuariosCajas({
                             placeholder="ej. Caja 2 - Barra"
                             className="h-8 text-xs min-w-[170px] bg-white"
                         />
-                        <Button type="submit" size="sm" className="h-8 text-xs bg-blue-600 hover:bg-blue-700 text-white font-bold">
+                        <Button type="submit" size="sm" className="h-8 text-xs min-h-11 rounded-xl bg-primary hover:bg-teal-800 text-white font-semibold">
                             + Crear Caja
                         </Button>
                     </form>
@@ -556,7 +556,7 @@ function UsuariosCajas({
                                     esActiva ? 'bg-white border-slate-200 shadow-sm' : 'bg-slate-100 border-slate-300 opacity-70'
                                 }`}
                             >
-                                <div className="flex justify-between items-center">
+                                <div className="flex flex-wrap items-center justify-between gap-1">
                                     <strong className="text-sm text-slate-900">{cf.nombre}</strong>
                                     {esActiva ? (
                                         <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 text-[10px] font-bold">
@@ -623,7 +623,7 @@ function UsuariosCajas({
                 </div>
             </section>
 
-            <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
+            <section className="bg-white p-3 sm:p-5 rounded-xl border border-slate-200">
                 <div className="flex justify-between items-start flex-wrap gap-3 mb-4">
                     <div>
                         <h3 className="text-lg font-bold text-slate-900 m-0">Terminales POS emparejadas</h3>
@@ -678,7 +678,7 @@ function UsuariosCajas({
                                 revocado: ['REVOCADO', 'bg-red-100 text-red-800 border-red-200']
                             }[dispositivo.estado] || ['DESCONOCIDO', 'bg-slate-100 text-slate-700 border-slate-200'];
                             return (
-                                <div key={dispositivo.id} className="rounded-lg border border-slate-200 p-3.5 flex justify-between gap-3">
+                                <div key={dispositivo.id} className="rounded-lg border border-slate-200 p-3.5 flex flex-wrap justify-between gap-3">
                                     <div className="min-w-0">
                                         <div className="flex items-center gap-2 flex-wrap">
                                             <strong className="text-sm text-slate-900 truncate">{dispositivo.nombre}</strong>

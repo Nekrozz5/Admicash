@@ -61,7 +61,7 @@ test.describe('Avisos automáticos de reposición', () => {
       return { id, compraId: compra.compraId };
     });
     await page.reload();
-    await expect(page.getByText(new RegExp(`Turno #${turno.id}`)).first()).toBeVisible();
+    await expect(page.getByRole('main').getByText(`Turno #${turno.id} (${turno.estacion})`, { exact: true })).toBeVisible();
 
     const saldo = async () => (await consultar('SELECT stock_actual FROM insumos WHERE id = $1', [id]))[0].stock_actual;
     const episodios = () => consultar(`SELECT id, abierto_en, resuelto_en FROM avisos

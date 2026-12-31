@@ -410,27 +410,27 @@ export default function TabInteligenciaNegocio({
     }, [alertasRadar, filtroUrgencia, busquedaVencimientosDiferida]);
 
     return (
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-3 sm:space-y-4">
             {/* Header del Tab con Controles Globales */}
-            <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white shadow-md border border-slate-800">
+            <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
                 <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                        <span className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                        <span className="rounded-xl bg-teal-50 p-2 text-primary">
                             <Sparkles className="w-5 h-5" />
                         </span>
-                        <h2 className="text-lg md:text-xl font-bold tracking-tight text-white">
+                        <h2 className="text-lg font-semibold tracking-tight">
                             Inteligencia Operativa y Comercial
                         </h2>
                     </div>
-                    <p className="text-xs text-slate-300">
+                    <p className="text-sm text-slate-600">
                         Comparación de ventas, análisis de rentabilidad, reposición preventiva de stock y alertas de vencimiento.
                     </p>
                 </div>
 
                 {subPestana !== 'comparacion' && subPestana !== 'margenes' && <div className="flex flex-wrap items-center gap-2">
                     {/* Selector de ventana temporal para análisis */}
-                    <div className="flex items-center bg-slate-800/80 p-1 rounded-xl border border-slate-700 text-xs">
-                        <span className="px-2 text-slate-400 font-medium hidden sm:inline flex items-center gap-1">
+                    <div className="flex items-center rounded-xl bg-slate-100 p-1 text-sm">
+                        <span className="hidden items-center gap-1 px-2 font-medium text-slate-600 sm:inline-flex">
                             <Calendar className="w-3.5 h-3.5" /> Ventana:
                         </span>
                         {[7, 15, 30, 90].map((dias) => (
@@ -440,8 +440,8 @@ export default function TabInteligenciaNegocio({
                                 disabled={cargando || isPending}
                                 className={`min-h-[44px] px-2.5 py-1 rounded-lg font-semibold transition-all ${
                                     diasVentana === dias
-                                        ? 'bg-emerald-500 text-white shadow-sm'
-                                        : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                                        ? 'bg-primary text-white'
+                                        : 'text-slate-700 hover:bg-slate-200'
                                 }`}
                             >
                                 {dias}d
@@ -455,7 +455,7 @@ export default function TabInteligenciaNegocio({
                         disabled={cargando || isPending}
                         title="Actualizar métricas"
                         aria-label="Actualizar métricas"
-                        className="min-h-[44px] min-w-[44px] p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white transition-all disabled:opacity-50"
+                        className="min-h-[44px] min-w-[44px] p-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 transition-all disabled:opacity-50"
                     >
                         <RefreshCw className={`w-4 h-4 ${cargando || isPending ? 'animate-spin text-emerald-400' : ''}`} />
                     </button>
@@ -463,12 +463,12 @@ export default function TabInteligenciaNegocio({
             </header>
 
             {/* Barra de Navegación de Sub-Paneles (Tabs Limpias, Sólidas y Centradas) */}
-            <nav className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2 bg-slate-100 p-1.5 rounded-2xl border border-slate-200" aria-label="Paneles de inteligencia">
+            <nav className="paneles-analisis grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-slate-100 p-1 lg:grid-cols-5" aria-label="Paneles de inteligencia">
                 <button
                     type="button"
                     onClick={() => setSubPestana('rendimiento')}
                     aria-pressed={subPestana === 'rendimiento'}
-                    className={`flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl font-bold text-xs sm:text-sm transition-all text-center min-h-[44px] cursor-pointer ${
+                    className={`flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-1 rounded-xl p-2 text-center text-xs font-semibold transition-colors sm:gap-2 sm:text-sm ${
                         subPestana === 'rendimiento'
                             ? 'bg-slate-900 text-white shadow-sm'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 font-medium'
@@ -489,7 +489,7 @@ export default function TabInteligenciaNegocio({
                     type="button"
                     onClick={() => setSubPestana('reposicion')}
                     aria-pressed={subPestana === 'reposicion'}
-                    className={`flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl font-bold text-xs sm:text-sm transition-all text-center min-h-[44px] cursor-pointer ${
+                    className={`flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-1 rounded-xl p-2 text-center text-xs font-semibold transition-colors sm:gap-2 sm:text-sm ${
                         subPestana === 'reposicion'
                             ? 'bg-slate-900 text-white shadow-sm'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 font-medium'
@@ -510,7 +510,7 @@ export default function TabInteligenciaNegocio({
                     type="button"
                     onClick={() => setSubPestana('vencimientos')}
                     aria-pressed={subPestana === 'vencimientos'}
-                    className={`flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl font-bold text-xs sm:text-sm transition-all text-center min-h-[44px] cursor-pointer ${
+                    className={`flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-1 rounded-xl p-2 text-center text-xs font-semibold transition-colors sm:gap-2 sm:text-sm ${
                         subPestana === 'vencimientos'
                             ? 'bg-slate-900 text-white shadow-sm'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 font-medium'
@@ -530,7 +530,7 @@ export default function TabInteligenciaNegocio({
                     type="button"
                     onClick={() => setSubPestana('comparacion')}
                     aria-pressed={subPestana === 'comparacion'}
-                    className={`flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl font-bold text-xs sm:text-sm transition-all text-center min-h-[44px] cursor-pointer ${
+                    className={`flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-1 rounded-xl p-2 text-center text-xs font-semibold transition-colors sm:gap-2 sm:text-sm ${
                         subPestana === 'comparacion'
                             ? 'bg-slate-900 text-white shadow-sm'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 font-medium'
@@ -543,7 +543,7 @@ export default function TabInteligenciaNegocio({
                     type="button"
                     onClick={() => setSubPestana('margenes')}
                     aria-pressed={subPestana === 'margenes'}
-                    className={`flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl font-bold text-xs sm:text-sm transition-all text-center min-h-[44px] cursor-pointer ${
+                    className={`flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-1 rounded-xl p-2 text-center text-xs font-semibold transition-colors sm:gap-2 sm:text-sm ${
                         subPestana === 'margenes'
                             ? 'bg-slate-900 text-white shadow-sm'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 font-medium'

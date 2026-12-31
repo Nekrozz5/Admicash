@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import EncabezadoDesplegable from './EncabezadoDesplegable';
 import { consultarDiferenciasAction } from '@/server/actions/diferencias.actions';
 import { agruparCierresPorOperador, filtrosInicialesDiferencias } from '../_lib/diferencias';
 
@@ -213,10 +214,14 @@ function InformeDiferencias({ usuarios, cajasFisicas }) {
 
 export default function Diferencias({ usuarios = [], cajasFisicas = [] }) {
     const [abierto, setAbierto] = useState(false);
-    return <section aria-labelledby="titulo-diferencias" className="min-w-0 rounded-lg border border-slate-200 p-3 sm:p-4">
-        <h3 id="titulo-diferencias" className="text-base font-bold text-slate-900">Diferencias por operador</h3>
-        <Button type="button" variant="outline" aria-expanded={abierto} className="mt-2 min-h-11"
-            onClick={() => setAbierto(!abierto)}>{abierto ? 'Ocultar diferencias' : 'Ver diferencias'}</Button>
-        {abierto && <InformeDiferencias usuarios={usuarios} cajasFisicas={cajasFisicas} />}
+    return <section aria-labelledby="titulo-diferencias" className="relative min-w-0">
+        <h3 id="titulo-diferencias" className="sr-only">Diferencias por operador</h3>
+        <EncabezadoDesplegable abierto={abierto} aria-controls="contenido-diferencias"
+            onClick={() => setAbierto(!abierto)}>
+            {abierto ? 'Ocultar diferencias por operador' : 'Ver diferencias por operador'}
+        </EncabezadoDesplegable>
+        <div id="contenido-diferencias" hidden={!abierto} className="panel-desplegable">
+            {abierto && <InformeDiferencias usuarios={usuarios} cajasFisicas={cajasFisicas} />}
+        </div>
     </section>;
 }

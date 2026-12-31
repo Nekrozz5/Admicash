@@ -1,5 +1,6 @@
 'use client';
 
+import AccionFila from '@/components/AccionFila';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -237,8 +238,8 @@ export default function Etiquetas({ productos, cargarTodo }) {
                             <div key={item.productoId} className="rounded-lg bg-slate-50 p-3">
                                 <div className="flex items-center justify-between gap-2">
                                     <strong className="min-w-0 break-words">{nombre}</strong>
-                                    <button type="button" className="min-h-11 text-sky-800 underline" aria-label={`Quitar ${nombre}`}
-                                        onClick={() => editar(seleccion.filter(i => i !== item))}>Quitar</button>
+                                    <AccionFila accion="Quitar" objeto={nombre}
+                                        onClick={() => editar(seleccion.filter(i => i !== item))} />
                                 </div>
                                 <div className="grid grid-cols-2 gap-2">
                                     <label>Copias

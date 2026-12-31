@@ -2,12 +2,26 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { ShoppingCart, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ChartNoAxesCombined, ShoppingBasket } from 'lucide-react';
+import Acceso from '@/components/Acceso';
 import { LogoMarca } from './admin/_components/Marca';
-import { estiloMarca } from './admin/_lib/marca';
+import { estiloMarca, MARCA_PREDETERMINADA } from './admin/_lib/marca';
+
+function Area({ href, titulo, descripcion, acceso, icono: Icono, caja }) {
+    return (
+        <section className="panel-acceso group relative flex flex-col items-start p-4 sm:p-8">
+            <div className={`mb-3 flex size-11 items-center justify-center rounded-xl sm:mb-5 sm:size-14 sm:rounded-2xl ${caja ? 'bg-[#e0f6f3] text-primary' : 'bg-[#ebf0f7] text-[#315574]'}`}>
+                <Icono aria-hidden="true" className="size-6 sm:size-7" strokeWidth={1.8} />
+            </div>
+            <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{titulo}</h2>
+            <p className="mb-4 mt-1 flex-1 text-sm leading-relaxed text-slate-600 sm:mb-6 sm:mt-2 sm:text-[15px]">{descripcion}</p>
+            <Link href={href} className={`${caja ? 'marca-primaria' : 'marca-secundaria'} inline-flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-5 text-sm font-semibold before:absolute before:inset-0 before:rounded-2xl`}>
+                {acceso}
+                <ArrowRight className="size-5 motion-safe:transition-transform motion-safe:group-hover:translate-x-1" />
+            </Link>
+        </section>
+    );
+}
 
 export default function HomePage() {
     const [estado, setEstado] = useState('cargando');
@@ -31,63 +45,45 @@ export default function HomePage() {
         return () => peticion.abort();
     }, [intento]);
 
-    if (estado === 'cargando') {
-        return (
-            <main className="min-h-screen flex items-center justify-center p-4">
-                <div role="status" className="flex flex-col items-center gap-3 text-slate-600 animate-pulse">
-                    <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-                    <p className="text-sm font-medium">Cargando sistema...</p>
-                </div>
-            </main>
-        );
+    const marca = estiloMarca(config);
+    // El inicio comparte el color de las acciones de caja salvo si el negocio eligió otro.
+    if (marca['--brand-primary'] === MARCA_PREDETERMINADA.color_primario) {
+        marca['--brand-primary'] = 'var(--primary)';
+        marca['--brand-on-primary'] = 'var(--primary-foreground)';
     }
 
     return (
-        <main className="min-h-screen flex items-center justify-center p-4" style={estiloMarca(config)}>
-            <Card className="marca-acento w-full max-w-xl shadow-xl border-slate-200 text-center">
-                <CardHeader className="space-y-3 pb-4">
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                        <LogoMarca valor={config?.logo_url} />
-                        <Badge variant="secondary" className="bg-sky-50 text-sky-700 border-sky-200 font-semibold px-3 py-1">
-                            {config?.modalidad_nombre || 'Punto de Venta POS'}
-                        </Badge>
+        <Acceso inicio style={marca}>
+            {estado === 'cargando' ? (
+                <p role="status" className="text-slate-600">Cargando sistema...</p>
+            ) : (
+                <div className="w-full max-w-[790px] sm:pb-12">
+                    <div className="mb-5 text-center sm:mb-10">
+                        <div className="mb-3 flex justify-center">
+                            <LogoMarca valor={config?.logo_url} />
+                        </div>
+                        <h1 className="break-words text-2xl font-semibold leading-tight tracking-tight sm:text-4xl">
+                            {config?.nombre_negocio || 'Sistema POS'}
+                        </h1>
+                        <p className="mt-2 text-sm text-slate-600 sm:text-base">Elige un área para empezar</p>
                     </div>
-                    <CardTitle className="text-3xl font-extrabold text-slate-900 tracking-tight">
-                        {config?.nombre_negocio || 'Sistema POS'}
-                    </CardTitle>
-                    <CardDescription className="text-slate-500 text-sm max-w-md mx-auto">
-                        Sistema integral de Punto de Venta, Arqueo Ciego y Control de Inventario Adaptativo
-                    </CardDescription>
-                </CardHeader>
-
-                <CardContent className="pt-4 pb-6">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <Button asChild size="lg" className="marca-primaria marca-enlace h-14 text-base font-semibold shadow-md">
-                            <Link href="/caja" className="flex items-center justify-center gap-2">
-                                <ShoppingCart className="w-5 h-5" />
-                                <span>Ir a Caja (Ventas)</span>
-                            </Link>
-                        </Button>
-                        <Button asChild size="lg" variant="secondary" className="marca-secundaria marca-enlace h-14 text-base font-semibold shadow-sm">
-                            <Link href="/admin" className="flex items-center justify-center gap-2">
-                                <ShieldCheck className="w-5 h-5" />
-                                <span>Panel de Administración</span>
-                            </Link>
-                        </Button>
+                    <div className="grid gap-4 sm:grid-cols-2 sm:gap-6">
+                        <Area caja href="/caja" icono={ShoppingBasket} titulo="Caja" acceso="Ir a Caja (Ventas)"
+                            descripcion="Abre tu turno, registra pedidos y cobra." />
+                        <Area href="/admin" icono={ChartNoAxesCombined} titulo="Administración" acceso="Panel de Administración"
+                            descripcion="Revisa ventas, inventario y personal." />
                     </div>
-                    {estado === 'error' && <div className="mt-4 space-y-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-                        <p role="alert">No se pudo cargar la identidad del negocio.</p>
-                        <Button type="button" variant="outline" className="min-h-11" onClick={() => {
-                            setEstado('cargando');
-                            setIntento(i => i + 1);
-                        }}>Reintentar carga</Button>
-                    </div>}
-                </CardContent>
-
-                <CardFooter className="justify-center border-t border-slate-100 bg-slate-50/50 py-3 text-xs text-slate-400">
-                    Control de Cajas • Modernizado con Shadcn & Tailwind CSS
-                </CardFooter>
-            </Card>
-        </main>
+                    {estado === 'error' && (
+                        <div className="mt-6 rounded-xl bg-amber-50 p-4 text-center text-sm text-amber-900">
+                            <p role="alert">No se pudo cargar la identidad del negocio.</p>
+                            <button type="button" className="min-h-11 font-semibold underline" onClick={() => {
+                                setEstado('cargando');
+                                setIntento(i => i + 1);
+                            }}>Reintentar carga</button>
+                        </div>
+                    )}
+                </div>
+            )}
+        </Acceso>
     );
 }

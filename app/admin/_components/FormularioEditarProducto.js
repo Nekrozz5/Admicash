@@ -1,5 +1,6 @@
 'use client';
 
+import AccionFila from '@/components/AccionFila';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -182,10 +183,10 @@ export default function FormularioEditarProducto({ productoAEditar, datos, onClo
     }
 
     return (
-                <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-                    <div role="dialog" aria-labelledby="titulo-editar-producto" className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+                <div className="fondo-ventana">
+                    <div role="dialog" aria-labelledby="titulo-editar-producto" className="ventana max-w-2xl">
                         {/* Cabecera del Modal */}
-                        <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center shrink-0">
+                        <div className="border-b border-slate-200 bg-slate-50 flex justify-between items-center shrink-0">
                             <div>
                                 <h3 id="titulo-editar-producto" className="text-base font-bold text-slate-900 flex flex-wrap items-center gap-2 m-0">
                                     <Edit2 className="w-4 h-4 text-sky-600" />
@@ -211,7 +212,7 @@ export default function FormularioEditarProducto({ productoAEditar, datos, onClo
                         </div>
 
                         {/* Formulario de Edición */}
-                        <form onSubmit={handleGuardarEdicionProducto} className="p-5 overflow-y-auto flex-1 flex flex-col gap-4 text-slate-800">
+                        <form onSubmit={handleGuardarEdicionProducto} className="cuerpo-ventana flex flex-col gap-3 text-slate-800">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <label className="text-xs font-semibold text-slate-700 flex flex-col gap-1">
                                     Nombre del Producto:
@@ -311,7 +312,7 @@ export default function FormularioEditarProducto({ productoAEditar, datos, onClo
                                         const unidadAlm = insSel ? insSel.unidad_medida : 'unidades';
                                         const opcionesComp = obtenerUnidadesCompatibles(unidadAlm);
                                         return (
-                                            <div key={index} className="grid grid-cols-[1.4fr_1fr_1fr_32px] gap-1.5 items-center">
+                                            <div key={index} className="fila-receta">
                                                 <select
                                                     required
                                                     value={fila.insumoId}
@@ -347,15 +348,9 @@ export default function FormularioEditarProducto({ productoAEditar, datos, onClo
                                                     ))}
                                                 </select>
 
-                                                <button
-                                                    type="button"
+                                                <AccionFila accion="Quitar" objeto={insSel?.nombre || `insumo ${index + 1}`}
                                                     disabled={editFilasReceta.length <= 1}
-                                                    onClick={() => quitarFilaRecetaEdit(index)}
-                                                    className="h-8 w-8 rounded bg-red-50 text-red-600 hover:bg-red-100 flex items-center justify-center text-xs disabled:opacity-40 cursor-pointer"
-                                                    title="Quitar este insumo"
-                                                >
-                                                    <X className="w-3.5 h-3.5" />
-                                                </button>
+                                                    onClick={() => quitarFilaRecetaEdit(index)} />
                                             </div>
                                         );
                                     })}
@@ -399,7 +394,7 @@ export default function FormularioEditarProducto({ productoAEditar, datos, onClo
 
                             {errorGuardado && <p role="alert" className="text-sm font-medium text-red-700">{errorGuardado}</p>}
                             {/* Botones de Acción */}
-                            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                            <div className="acciones-ventana">
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -412,7 +407,7 @@ export default function FormularioEditarProducto({ productoAEditar, datos, onClo
                                 <Button
                                     type="submit"
                                     disabled={guardandoEdicion}
-                                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-1.5"
+                                    className="bg-primary hover:bg-teal-800 text-white font-semibold flex items-center gap-1.5"
                                 >
                                     <Save className="w-4 h-4" />
                                     <span>{guardandoEdicion ? 'Guardando...' : 'Guardar Cambios'}</span>

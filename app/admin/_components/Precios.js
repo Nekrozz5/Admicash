@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import EncabezadoDesplegable from './EncabezadoDesplegable';
 import { obtenerHistorialPreciosAction } from '../../../server/actions/precios.actions';
 import { obtenerOrdenAction } from '../../../server/actions/ordenes.actions';
 
@@ -144,6 +145,7 @@ function FilaPrecio({ compra, filtrar }) {
 }
 
 export default function Precios({ insumos, kardex, revision }) {
+    const [abierto, setAbierto] = useState(false);
     const [insumoId, setInsumoId] = useState('');
     const [desde, setDesde] = useState('');
     const [hasta, setHasta] = useState('');
@@ -191,51 +193,62 @@ export default function Precios({ insumos, kardex, revision }) {
 
     const datos = resultado?.datos;
     return (
-        <section aria-label="Historial de precios por proveedor" className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-xl font-bold text-slate-900">Historial de precios por proveedor</h2>
-            <p className="text-sm text-slate-600">Costo total pagado en Bs por unidad base. Solo incluye compras efectivas y entregas recibidas. Las cotizaciones, los precios acordados y las entregas pendientes quedan fuera de la evolución.</p>
-            <form onSubmit={enviar} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto] lg:items-end">
-                <div className="flex min-w-0 flex-col gap-1 text-sm font-medium">
-                    <label htmlFor="historial-precios-insumo">Insumo</label>
-                    <select id="historial-precios-insumo" required value={insumoId} onChange={e => setInsumoId(e.target.value)} className="h-9 min-w-0 w-full rounded-md border border-slate-300 bg-white px-2 focus-visible:outline-2 focus-visible:outline-offset-2">
-                        <option value="">Seleccionar insumo</option>
-                        {[...opciones].map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
-                    </select>
-                </div>
-                <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">Desde
-                    <Input type="date" value={desde} onChange={e => setDesde(e.target.value)} className="min-w-0" />
-                </label>
-                <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">Hasta
-                    <Input type="date" value={hasta} onChange={e => setHasta(e.target.value)} className="min-w-0" />
-                </label>
-                <Button type="submit" disabled={opciones.size === 0}>Consultar historial</Button>
-            </form>
-            {!opciones.size && <p role="status" className="text-sm text-slate-600">No hay insumos para consultar.</p>}
-            {filtroProveedor && <div className="flex flex-wrap items-center gap-2 text-sm [overflow-wrap:anywhere]">
-                <span>Proveedor seleccionado · {filtroProveedor.etiqueta}</span>
-                <Button type="button" variant="outline" size="sm" onClick={() => consultar(solicitud.filtros)}>Quitar filtro de proveedor</Button>
-            </div>}
-            {cargando && <p role="status" className="text-sm">Cargando historial de precios…</p>}
-            {resultado?.error && <div className="space-y-2">
-                <p role="alert" className="text-sm text-red-800">{resultado.error}</p>
-                <Button type="button" variant="outline" size="sm" onClick={() => setSolicitud({ ...solicitud })}>Reintentar historial</Button>
-            </div>}
-            {datos && <div className="space-y-3">
-                <h3 className="font-semibold [overflow-wrap:anywhere]">{datos.insumo.nombre}{!datos.insumo.activo && ' (inactivo)'}</h3>
-                <p role="status" className="text-sm text-slate-600">
-                    {datos.compras.length ? `${datos.compras.length} compras mostradas` : 'No hay compras efectivas para los filtros seleccionados.'}
-                </p>
-                {datos.compras.length > 0 && <ul className="space-y-2">
-                    {datos.compras.map(compra => (
-                        <FilaPrecio key={compra.compraId} compra={compra} filtrar={filtroProveedor ? null : () => consultar(solicitud.filtros, {
-                            clave: compra.proveedorClave, etiqueta: etiquetaProveedor(compra)
-                        })} />
-                    ))}
-                </ul>}
-                {datos.siguienteCursor && <Button type="button" variant="outline" onClick={() => consultar(solicitud.filtros, filtroProveedor, {
-                    cursor: datos.siguienteCursor, compras: datos.compras
-                })}>Cargar compras anteriores</Button>}
-            </div>}
+        <section aria-label="Historial de precios por proveedor" className="min-w-0 rounded-xl border border-slate-200 bg-white">
+            <h2>
+                <EncabezadoDesplegable abierto={abierto} aria-controls="contenido-precios"
+                    className="border-0 p-3 text-base font-semibold sm:px-5"
+                    onClick={() => setAbierto(!abierto)}>
+                    Historial de precios por proveedor
+                    {datos && <span className="block text-xs font-normal text-slate-600">
+                        {datos.insumo.nombre} · {datos.compras.length} {datos.compras.length === 1 ? 'compra' : 'compras'}
+                    </span>}
+                </EncabezadoDesplegable>
+            </h2>
+            <div id="contenido-precios" hidden={!abierto} className="panel-desplegable space-y-3 p-3 sm:p-5">
+                <p className="text-sm text-slate-600">Costo en Bs por unidad base de las compras y entregas recibidas. Excluye cotizaciones, precios acordados y entregas pendientes.</p>
+                <form onSubmit={enviar} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto] lg:items-end">
+                    <div className="flex min-w-0 flex-col gap-1 text-sm font-medium">
+                        <label htmlFor="historial-precios-insumo">Insumo</label>
+                        <select id="historial-precios-insumo" required value={insumoId} onChange={e => setInsumoId(e.target.value)} className="h-9 min-w-0 w-full rounded-md border border-slate-300 bg-white px-2 focus-visible:outline-2 focus-visible:outline-offset-2">
+                            <option value="">Seleccionar insumo</option>
+                            {[...opciones].map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
+                        </select>
+                    </div>
+                    <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">Desde
+                        <Input type="date" value={desde} onChange={e => setDesde(e.target.value)} className="min-w-0" />
+                    </label>
+                    <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">Hasta
+                        <Input type="date" value={hasta} onChange={e => setHasta(e.target.value)} className="min-w-0" />
+                    </label>
+                    <Button type="submit" disabled={opciones.size === 0}>Consultar historial</Button>
+                </form>
+                {!opciones.size && <p role="status" className="text-sm text-slate-600">No hay insumos para consultar.</p>}
+                {filtroProveedor && <div className="flex flex-wrap items-center gap-2 text-sm [overflow-wrap:anywhere]">
+                    <span>Proveedor seleccionado · {filtroProveedor.etiqueta}</span>
+                    <Button type="button" variant="outline" size="sm" onClick={() => consultar(solicitud.filtros)}>Quitar filtro de proveedor</Button>
+                </div>}
+                {cargando && <p role="status" className="text-sm">Cargando historial de precios…</p>}
+                {resultado?.error && <div className="space-y-2">
+                    <p role="alert" className="text-sm text-red-800">{resultado.error}</p>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setSolicitud({ ...solicitud })}>Reintentar historial</Button>
+                </div>}
+                {datos && <div className="space-y-3">
+                    <h3 className="font-semibold [overflow-wrap:anywhere]">{datos.insumo.nombre}{!datos.insumo.activo && ' (inactivo)'}</h3>
+                    <p role="status" className="text-sm text-slate-600">
+                        {datos.compras.length ? `${datos.compras.length} compras mostradas` : 'No hay compras efectivas para los filtros seleccionados.'}
+                    </p>
+                    {datos.compras.length > 0 && <ul className="space-y-2">
+                        {datos.compras.map(compra => (
+                            <FilaPrecio key={compra.compraId} compra={compra} filtrar={filtroProveedor ? null : () => consultar(solicitud.filtros, {
+                                clave: compra.proveedorClave, etiqueta: etiquetaProveedor(compra)
+                            })} />
+                        ))}
+                    </ul>}
+                    {datos.siguienteCursor && <Button type="button" variant="outline" onClick={() => consultar(solicitud.filtros, filtroProveedor, {
+                        cursor: datos.siguienteCursor, compras: datos.compras
+                    })}>Cargar compras anteriores</Button>}
+                </div>}
+            </div>
         </section>
     );
 }

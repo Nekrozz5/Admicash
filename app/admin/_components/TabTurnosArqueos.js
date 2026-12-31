@@ -1,5 +1,6 @@
 'use client';
 
+import FilaAdaptable from './FilaAdaptable';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,16 +10,15 @@ import {
     Receipt, 
     Building2, 
     Mail, 
-    Send, 
     Eye, 
     FileSpreadsheet, 
-    RotateCcw, 
     CheckCircle2,
     Smartphone,
     Bike
 } from 'lucide-react';
 import ModalDetalleMovimiento from './ModalDetalleMovimiento';
 import Auditoria from './Auditoria';
+import EncabezadoDesplegable from './EncabezadoDesplegable';
 import Diferencias from './Diferencias';
 import { ID_HISTORIAL_ANOMALIAS } from './Anomalias';
 import { useAdmin } from '../_context/AdminContext';
@@ -260,24 +260,25 @@ export default function TabTurnosArqueos({
     }
 
     return (
-        <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-5">
+        <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:gap-4 sm:p-5">
             <div className="flex justify-between items-center flex-wrap gap-4">
                 <div>
-                    <h2 className="text-xl font-bold text-slate-900 m-0 flex items-center gap-2">
-                        <Receipt className="w-5 h-5 text-slate-700" />
+                    <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+                        <Receipt className="size-5 shrink-0 text-primary" />
                         <span>Auditoría de Cierres y Arqueos por Turno</span>
                     </h2>
                     <p className="text-slate-500 text-sm mt-1 mb-0">
-                        Revisa si hubo dinero faltante o sobrante en cada turno cerrado y habilita o reabre turnos cuando sea necesario.
+                        Consulta los faltantes y sobrantes de cada cierre. Puedes abrir un turno o reabrir uno anterior.
                     </p>
                 </div>
-                <div className="flex gap-2 items-center flex-wrap">
+                <div className="flex w-full flex-wrap items-center gap-2">
                     <Button
                         type="button"
                         variant="secondary"
                         size="sm"
                         onClick={() => setMostrarPanelContable(!mostrarPanelContable)}
-                        className={`text-xs font-semibold gap-1.5 ${mostrarPanelContable ? 'bg-sky-100 text-sky-900 hover:bg-sky-200' : ''}`}
+                        aria-expanded={mostrarPanelContable}
+                        className={`h-auto min-h-11 w-full max-w-full gap-2 whitespace-normal rounded-xl px-3 text-sm font-medium sm:w-auto ${mostrarPanelContable ? 'bg-teal-100 text-teal-900 hover:bg-teal-200' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
                     >
                         <Receipt className="w-3.5 h-3.5" />
                         <span>{mostrarPanelContable ? 'Ocultar Régimen Contable' : 'Régimen Contable / Facturación'}</span>
@@ -288,36 +289,43 @@ export default function TabTurnosArqueos({
                         variant="secondary"
                         size="sm"
                         onClick={() => setMostrarPanelCajasFisicas(!mostrarPanelCajasFisicas)}
-                        className="text-xs font-semibold gap-1.5"
+                        aria-expanded={mostrarPanelCajasFisicas}
+                        className="h-auto min-h-11 w-full max-w-full gap-2 whitespace-normal rounded-xl bg-slate-100 sm:w-auto px-3 text-sm font-medium text-slate-700 hover:bg-slate-200"
                     >
                         <Building2 className="w-3.5 h-3.5" />
                         <span>{mostrarPanelCajasFisicas ? 'Ocultar Estaciones' : 'Gestionar Estaciones de Caja'} ({(datos?.cajasFisicas || []).length})</span>
                     </Button>
 
                     {cajasFisicasDisponibles.length > 0 && (
-                        <form onSubmit={handleAbrirNuevoTurnoAdmin} className="flex gap-2 items-center flex-wrap">
+                        <form onSubmit={handleAbrirNuevoTurnoAdmin} className="apertura-admin flex max-w-full flex-wrap items-end gap-2 rounded-xl bg-slate-50 p-3">
                             {cajasFisicasDisponibles.length > 1 && (
-                                <select
-                                    value={cajaFisicaParaAbrir}
-                                    onChange={(e) => setCajaFisicaParaAbrir(e.target.value)}
-                                    className="h-8 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs shadow-sm focus:outline-none"
-                                >
-                                    <option value="">-- Estación --</option>
-                                    {cajasFisicasDisponibles.map((cf) => (
-                                        <option key={cf.id} value={cf.id}>{cf.nombre}</option>
-                                    ))}
-                                </select>
+                                <label className="flex max-w-full flex-col gap-1 text-sm font-medium">
+                                    Estación
+                                    <select
+                                        value={cajaFisicaParaAbrir}
+                                        onChange={(e) => setCajaFisicaParaAbrir(e.target.value)}
+                                        className="min-h-11 rounded-xl border border-slate-300 bg-white px-3"
+                                    >
+                                        <option value="">-- Estación --</option>
+                                        {cajasFisicasDisponibles.map((cf) => (
+                                            <option key={cf.id} value={cf.id}>{cf.nombre}</option>
+                                        ))}
+                                    </select>
+                                </label>
                             )}
-                            <Input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                value={nuevoFondoInicial}
-                                onChange={(e) => setNuevoFondoInicial(e.target.value)}
-                                placeholder="Fondo inicial Bs"
-                                className="h-8 text-xs w-28 bg-white"
-                            />
-                            <Button type="submit" size="sm" className="h-8 text-xs bg-blue-600 hover:bg-blue-700 text-white font-bold">
+                            <label className="flex min-w-0 flex-1 basis-28 flex-col gap-1 text-sm font-medium">
+                                Fondo inicial (Bs)
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    value={nuevoFondoInicial}
+                                    onChange={(e) => setNuevoFondoInicial(e.target.value)}
+                                    placeholder="Fondo inicial Bs"
+                                    className="h-12 rounded-xl bg-white text-base"
+                                />
+                            </label>
+                            <Button type="submit" className="accion-principal px-3">
                                 + Abrir Turno
                             </Button>
                         </form>
@@ -325,19 +333,22 @@ export default function TabTurnosArqueos({
                 </div>
             </div>
 
-            <div id={ID_HISTORIAL_ANOMALIAS} className="min-w-0 rounded-lg border border-slate-200 p-3 sm:p-4">
-                <Button ref={accesoHistorial} type="button" variant="outline" aria-expanded={mostrarHistorial}
-                    className="h-auto max-w-full whitespace-normal text-left"
-                    onClick={alternarHistorial}>
-                    {mostrarHistorial ? 'Ocultar historial unificado' : 'Historial unificado de acciones de usuarios'}
-                </Button>
-                {mostrarHistorial && <Auditoria />}
-            </div>
+            <div className="consultas-arqueo grid min-w-0 items-start gap-2">
+                <div id={ID_HISTORIAL_ANOMALIAS} className="min-w-0">
+                    <EncabezadoDesplegable ref={accesoHistorial} abierto={mostrarHistorial}
+                        aria-controls="contenido-historial-acciones" onClick={alternarHistorial}>
+                        {mostrarHistorial ? 'Ocultar historial unificado' : 'Historial unificado de acciones de usuarios'}
+                    </EncabezadoDesplegable>
+                    <div id="contenido-historial-acciones" hidden={!mostrarHistorial} className="panel-desplegable">
+                        {mostrarHistorial && <Auditoria />}
+                    </div>
+                </div>
 
-            {adminAutenticado && (
-                <Diferencias key={`${adminAutenticado.tenantId}:${adminAutenticado.id}:${adminAutenticado.rol}`}
-                    usuarios={datos?.usuarios} cajasFisicas={datos?.cajasFisicas} />
-            )}
+                {adminAutenticado && (
+                    <Diferencias key={`${adminAutenticado.tenantId}:${adminAutenticado.id}:${adminAutenticado.rol}`}
+                        usuarios={datos?.usuarios} cajasFisicas={datos?.cajasFisicas} />
+                )}
+            </div>
 
             {/* BANNER INFORMATIVO Y DE PRUEBA DE CORREO ELECTRÓNICO */}
             <div className={`p-3.5 rounded-lg border flex justify-between items-center flex-wrap gap-3 ${
@@ -361,7 +372,7 @@ export default function TabTurnosArqueos({
                             <>
                                 <strong className="text-slate-700">Notificaciones automáticas por correo desactivadas:</strong>{' '}
                                 <span className="text-slate-500">
-                                    Configura <code className="bg-slate-200 px-1 py-0.5 rounded text-[11px]">SMTP_USER</code>, <code className="bg-slate-200 px-1 py-0.5 rounded text-[11px]">SMTP_PASS</code> y <code className="bg-slate-200 px-1 py-0.5 rounded text-[11px]">EMAIL_DESTINATARIO_CIERRE</code> en <code className="bg-slate-200 px-1 py-0.5 rounded text-[11px]">.env.local</code> para recibir el arqueo y Excel automáticamente.
+                                    El propietario puede activar el envío de resúmenes de cierre y archivos Excel en Configuración.
                                 </span>
                             </>
                         )}
@@ -382,7 +393,7 @@ export default function TabTurnosArqueos({
 
             {/* PANEL DE CONFIGURACIÓN CONTABLE / RÉGIMEN TRIBUTARIO MODULAR */}
             {mostrarPanelContable && (
-                <form onSubmit={handleGuardarConfiguracionContable} className="bg-slate-50 border-2 border-sky-600 rounded-lg p-4 flex flex-col gap-3.5">
+                <form onSubmit={handleGuardarConfiguracionContable} className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
                     <div>
                         <h4 className="text-sm font-bold text-slate-900 m-0 flex items-center gap-1.5">
                             <Receipt className="w-4 h-4 text-slate-700" />
@@ -476,11 +487,11 @@ export default function TabTurnosArqueos({
                             <span>Permitir registrar factura en Compras y Gastos (Crédito Fiscal)</span>
                         </label>
                     </div>
-                    <div className="flex gap-2 mt-1">
-                        <Button type="submit" size="sm" className="bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs">
+                    <div className="mt-1 flex flex-wrap gap-2">
+                        <Button type="submit" size="sm" className="accion-principal h-auto max-w-full whitespace-normal text-sm">
                             Guardar Configuración Contable
                         </Button>
-                        <Button type="button" size="sm" variant="secondary" onClick={() => setMostrarPanelContable(false)} className="text-xs">
+                        <Button type="button" size="sm" variant="secondary" onClick={() => setMostrarPanelContable(false)} className="min-h-11 rounded-xl text-sm">
                             Cerrar
                         </Button>
                     </div>
@@ -500,15 +511,15 @@ export default function TabTurnosArqueos({
                                 Define las terminales físicas del negocio. Puedes agregar nuevas o desactivar las que no uses (mínimo 1 activa requerida).
                             </p>
                         </div>
-                        <form onSubmit={handleCrearCajaFisica} className="flex gap-2 items-center">
+                        <form onSubmit={handleCrearCajaFisica} className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
                             <Input
                                 type="text"
                                 value={nuevaCajaFisicaNombre}
                                 onChange={(e) => setNuevaCajaFisicaNombre(e.target.value)}
                                 placeholder="ej. Caja 2 - Barra"
-                                className="h-8 text-xs min-w-[170px] bg-white"
+                                className="h-11 min-w-0 rounded-xl bg-white text-sm sm:w-52"
                             />
-                            <Button type="submit" size="sm" className="h-8 text-xs bg-blue-600 hover:bg-blue-700 text-white font-bold">
+                            <Button type="submit" size="sm" className="min-h-11 rounded-xl bg-primary px-3 text-sm font-semibold text-white hover:bg-teal-800">
                                 + Crear Caja
                             </Button>
                         </form>
@@ -526,8 +537,8 @@ export default function TabTurnosArqueos({
                                         esActiva ? 'bg-white border-slate-200 shadow-sm' : 'bg-slate-100 border-slate-300 opacity-70'
                                     }`}
                                 >
-                                    <div className="flex justify-between items-center">
-                                        <strong className="text-sm text-slate-900">{cf.nombre}</strong>
+                                    <div className="flex flex-wrap items-center justify-between gap-1">
+                                        <strong className="break-all text-sm text-slate-900">{cf.nombre}</strong>
                                         {esActiva ? (
                                             <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 text-[10px] font-bold">
                                                 ACTIVA
@@ -619,7 +630,7 @@ export default function TabTurnosArqueos({
                 <p className="text-slate-500 text-sm">Aún no se ha abierto ni cerrado ningún turno de caja.</p>
             ) : (
                 <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                    <Table>
+                    <Table className="tabla-adaptable">
                         <TableHeader>
                             <TableRow className="bg-slate-50">
                                 <TableHead className="font-bold text-slate-900">N° Turno</TableHead>
@@ -666,8 +677,8 @@ export default function TabTurnosArqueos({
                                 }
 
                                 return (
-                                    <TableRow key={c.id}>
-                                        <TableCell className="font-bold text-slate-900">Turno #{c.id}</TableCell>
+                                    <FilaAdaptable key={c.id} tipo="turnos" nombre={`turno ${c.id}`}>
+                                        <TableCell aria-label={`Turno #${c.id}`} className="font-bold text-slate-900">Turno #{c.id}</TableCell>
                                         <TableCell>
                                             <span className="font-semibold text-sky-700">{c.caja_fisica_nombre || 'Caja Principal'}</span>
                                         </TableCell>
@@ -795,7 +806,7 @@ export default function TabTurnosArqueos({
                                                 )}
                                             </div>
                                         </TableCell>
-                                    </TableRow>
+                                    </FilaAdaptable>
                                 );
                             })}
                         </TableBody>
@@ -827,7 +838,7 @@ export default function TabTurnosArqueos({
                         </div>
                     ) : (
                         <div className="overflow-x-auto rounded-lg border border-slate-200">
-                            <Table>
+                            <Table className="tabla-adaptable">
                                 <TableHeader className="bg-slate-50">
                                     <TableRow>
                                         <TableHead className="text-xs font-semibold">ID</TableHead>
@@ -842,8 +853,8 @@ export default function TabTurnosArqueos({
                                 </TableHeader>
                                 <TableBody>
                                     {(datos?.movimientos || []).map((m) => (
-                                        <TableRow key={m.id} className="hover:bg-slate-50/70">
-                                            <TableCell className="font-mono text-xs text-slate-700">#{m.id}</TableCell>
+                                        <FilaAdaptable key={m.id} tipo="movimientos" nombre={`movimiento ${m.id}`} className="hover:bg-slate-50/70">
+                                            <TableCell aria-label={`#${m.id}`} className="font-mono text-xs text-slate-700">#{m.id}</TableCell>
                                             <TableCell className="text-xs text-slate-600 whitespace-nowrap">{m.fecha_hora}</TableCell>
                                             <TableCell className="text-xs font-medium text-slate-900">{m.usuario_nombre || `Usuario #${m.usuario_id}`}</TableCell>
                                             <TableCell className="text-xs">
@@ -902,7 +913,7 @@ export default function TabTurnosArqueos({
                                                     <span>Inspeccionar</span>
                                                 </Button>
                                             </TableCell>
-                                        </TableRow>
+                                        </FilaAdaptable>
                                     ))}
                                 </TableBody>
                             </Table>

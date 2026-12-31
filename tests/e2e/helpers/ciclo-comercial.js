@@ -150,7 +150,7 @@ function elegirProducto(page, producto) {
 
 async function abrirCobro(page, total) {
   await page.getByRole('button', { name: `Proceder al Cobro (Bs ${total.toFixed(2)})` }).click();
-  const cobro = page.getByRole('dialog', { name: 'Cobro y Salida de Cambio' });
+  const cobro = page.getByRole('dialog', { name: 'Cobrar' });
   // Un pedido recuperado vuelve a verificar el catálogo antes de abrir el cobro.
   await expect(cobro).toBeVisible();
   return cobro;
@@ -178,7 +178,7 @@ async function vender(page, producto, metodo, { recibido, efectivo, cambio } = {
   }
   if (recibido !== undefined) {
     await cobro.getByLabel('Billete Recibido (Opcional):').fill(String(recibido));
-    await expect(cobro.getByLabel('Cambio que Sale de Caja (Bs)')).toHaveValue(String(cambio));
+    await expect(cobro.getByLabel('Cambio que Sale de Caja (Bs)')).toHaveValue(cambio.toFixed(2));
   }
   const id = await confirmarVenta(page, cobro, metodo, producto.precio);
   if (cambio !== undefined) {

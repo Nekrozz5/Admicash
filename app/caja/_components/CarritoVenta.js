@@ -1,21 +1,21 @@
 'use client';
 
-import { useState } from 'react';
+import AccionFila from '@/components/AccionFila';
+import { useEffect, useRef, useState } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
 import { centavosABolivianos } from '@/lib/dinero';
 import { cantidadInvalida, subtotalLineaCentavos } from '../_hooks/useCarrito';
 import { VistaPreviaTicket } from './TicketTermico';
 import {
+    ArrowUp,
     ShoppingCart,
     Trash2,
     CreditCard,
     ShoppingBag,
     Plus,
     Minus,
-    Tag,
     CheckCircle2,
     Banknote,
     QrCode,
@@ -109,6 +109,7 @@ export default function CarritoVenta({
     descuentoInvalido = false,
     totalCarrito = 0,
     onAbrirCobro,
+    onVolverCatalogo,
     accionesEspera,
     bloqueado,
     pedidoRecuperado,
@@ -117,16 +118,36 @@ export default function CarritoVenta({
     cajaId,
     marcarIntentoOriginal
 }) {
+    const tituloPedido = useRef(null);
+    const [retirado, setRetirado] = useState(null);
+    const puedeDeshacer = retirado && retirado.siguiente === carrito && retirado.catalogo === productos &&
+        !bloqueado && conectado && retirado.pedido === pedidoRecuperado;
+
+    useEffect(() => {
+        if (!retirado) return;
+        if (!puedeDeshacer) {
+            setRetirado(null);
+            return;
+        }
+        const timer = setTimeout(() => setRetirado(null), 8000);
+        return () => clearTimeout(timer);
+    }, [retirado, puedeDeshacer]);
+
+    function retirar(item, clave) {
+        const cambio = eliminarDelCarrito?.(clave);
+        if (cambio) setRetirado({ ...cambio, nombre: item.nombre, catalogo: productos, pedido: pedidoRecuperado });
+    }
+
     const hayCantidadInvalida = carrito.some(cantidadInvalida);
 
     return (
-        <Card className="shadow-sm border-slate-200">
-            <CardHeader className="p-4 sm:p-5 pb-3 border-b border-slate-100">
-                <div className="flex items-center justify-between">
+        <Card className="panel-pedido rounded-2xl border-slate-200">
+            <CardHeader className="shrink-0 border-b border-slate-100 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-1">
                     <div className="flex items-center gap-2">
-                        <CardTitle data-pos-carrito tabIndex={-1} role="heading" aria-level={2}
-                            className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2 focus-visible:outline-2 focus-visible:outline-sky-600">
-                            <ShoppingCart className="w-5 h-5 text-sky-600" />
+                        <CardTitle ref={tituloPedido} data-pos-carrito tabIndex={-1} role="heading" aria-level={2}
+                            className="scroll-mt-28 text-base font-semibold tracking-tight flex items-center gap-2">
+                            <ShoppingCart className="size-5 text-primary" />
                             <span>Detalle del Pedido</span>
                         </CardTitle>
                         <Badge variant="secondary" className="bg-slate-100 text-slate-700 font-semibold text-xs">
@@ -134,6 +155,10 @@ export default function CarritoVenta({
                         </Badge>
                     </div>
 
+                    <button type="button" onClick={onVolverCatalogo}
+                        className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary min-[960px]:hidden">
+                        <ArrowUp className="size-4" /> Volver al catálogo
+                    </button>
                     {carrito.length > 0 && !pedidoRecuperado && (
                         <Button
                             type="button"
@@ -141,7 +166,7 @@ export default function CarritoVenta({
                             size="sm"
                             onClick={vaciarCarrito}
                             disabled={bloqueado}
-                            className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 font-semibold min-h-[36px] px-2.5 cursor-pointer flex items-center gap-1.5"
+                            className="min-h-11 px-1 text-sm font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-700"
                         >
                             <Trash2 className="w-3.5 h-3.5" />
                             <span>Vaciar pedido</span>
@@ -150,7 +175,16 @@ export default function CarritoVenta({
                 </div>
             </CardHeader>
 
-            <CardContent className="p-4 sm:p-5 space-y-4">
+            {puedeDeshacer && (
+                <div className="flex shrink-0 items-center justify-between gap-1 bg-teal-50 px-3 py-1 text-sm text-teal-900">
+                    <span role="status" className="min-w-0 break-words">Se quitó {retirado.nombre}</span>
+                    <button type="button" className="min-h-11 shrink-0 rounded-xl px-2 font-semibold underline"
+                        onClick={() => { retirado.deshacer(); setRetirado(null); tituloPedido.current?.focus(); }}>
+                        Deshacer
+                    </button>
+                </div>
+            )}
+            <CardContent className="cuerpo-pedido space-y-3 p-4">
                 {accionesEspera}
                 {/* Lista de productos en el pedido */}
                 {carrito.length === 0 ? (
@@ -164,7 +198,7 @@ export default function CarritoVenta({
                         </p>
                     </div>
                 ) : (
-                    <div className="flex flex-col divide-y divide-slate-100 max-h-[380px] overflow-y-auto pr-1">
+                    <div className="divide-y divide-slate-100">
                         {carrito.map((item) => {
                             const itemClave = item.itemKey || String(item.productoId);
                             const precioNum = Number(item.precio) || 0;
@@ -176,10 +210,10 @@ export default function CarritoVenta({
                             return (
                                 <div
                                     key={itemClave}
-                                    className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                    className="flex flex-wrap items-center justify-between gap-2 py-3"
                                 >
-                                    <div className="flex-1 min-w-0">
-                                        <div className="font-bold text-slate-900 text-sm leading-snug line-clamp-2">
+                                    <div className="min-w-[9rem] flex-1">
+                                        <div className="font-semibold text-slate-900 text-[15px] leading-snug line-clamp-2 break-words">
                                             {item.nombre}
                                         </div>
 
@@ -226,19 +260,19 @@ export default function CarritoVenta({
                                         </div>
 
                                         {item.maximoDisponible !== null && item.maximoDisponible !== Infinity && (
-                                            <div className="text-[11px] text-sky-700 font-medium mt-0.5">
+                                            <div className="text-xs text-slate-600 mt-0.5">
                                                 Máx. disponible: {item.maximoDisponible} u.
                                             </div>
                                         )}
                                     </div>
 
                                     {/* Controles de cantidad táctiles */}
-                                    <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                                    <div className="ml-auto flex shrink-0 items-center gap-1">
                                         <button
                                             type="button"
                                             onClick={() => cambiarCantidad && cambiarCantidad(itemClave, -1, productos)}
                                             disabled={bloqueado}
-                                            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-colors active:scale-95 cursor-pointer"
+                                            className="min-w-11 min-h-11 flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-colors active:scale-95 cursor-pointer"
                                             title="Restar 1 unidad"
                                         >
                                             <Minus className="w-4 h-4" />
@@ -273,21 +307,15 @@ export default function CarritoVenta({
                                             type="button"
                                             onClick={() => cambiarCantidad && cambiarCantidad(itemClave, 1, productos)}
                                             disabled={bloqueado}
-                                            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-colors active:scale-95 cursor-pointer"
+                                            className="min-w-11 min-h-11 flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-colors active:scale-95 cursor-pointer"
                                             title="Sumar 1 unidad"
                                         >
                                             <Plus className="w-4 h-4" />
                                         </button>
 
-                                        <button
-                                            type="button"
-                                            onClick={() => eliminarDelCarrito && eliminarDelCarrito(itemClave)}
+                                        <AccionFila accion="Eliminar" objeto={`${item.nombre} del pedido`}
                                             disabled={bloqueado}
-                                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                                            title="Eliminar del pedido"
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </button>
+                                            onClick={() => retirar(item, itemClave)} />
                                     </div>
                                 </div>
                             );
@@ -296,7 +324,7 @@ export default function CarritoVenta({
                 )}
 
                 {/* Resumen monetario y botón principal de cobro */}
-                <div className="pt-3 border-t-2 border-slate-100 space-y-2">
+                <div className="space-y-2 border-t border-slate-100 pt-3">
                     <div className="flex justify-between items-center text-sm text-slate-600">
                         <span>Subtotal Bruto:</span>
                         <span className="font-semibold text-slate-900">Bs {subtotalBrutoCarrito.toFixed(2)}</span>
@@ -309,25 +337,6 @@ export default function CarritoVenta({
                         </div>
                     )}
 
-                    {/* Caja de Total a Cobrar */}
-                    <div className="flex justify-between items-center p-4 bg-sky-50 border-2 border-sky-200 rounded-xl my-3">
-                        <span className="font-bold text-sky-900 text-sm sm:text-base">TOTAL A COBRAR:</span>
-                        <span className="font-black text-sky-950 text-xl sm:text-2xl tracking-tight">
-                            Bs {totalCarrito.toFixed(2)}
-                        </span>
-                    </div>
-
-                    <Button
-                        type="button"
-                        data-pos-abrir-cobro
-                        onClick={onAbrirCobro}
-                        disabled={bloqueado || carrito.length === 0 || hayCantidadInvalida ||
-                            pedidoRecuperado?.perdido || pedidoRecuperado?.cobrado}
-                        className="w-full min-h-[50px] text-base font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md transition-all active:scale-[0.99] flex items-center justify-center gap-2 rounded-xl"
-                    >
-                        <CreditCard className="w-5 h-5" />
-                        <span>Proceder al Cobro (Bs {totalCarrito.toFixed(2)})</span>
-                    </Button>
                 </div>
 
                 {ultimoTicket && (
@@ -340,6 +349,32 @@ export default function CarritoVenta({
                     />
                 )}
             </CardContent>
+            <div className="pie-pedido">
+                <div className="importe-pedido items-center justify-between gap-3">
+                    <span className="font-medium text-slate-600">Total</span>
+                    <strong className="break-all text-2xl font-semibold tabular-nums">Bs {totalCarrito.toFixed(2)}</strong>
+                </div>
+                <button type="button" className="ver-pedido min-h-12 items-center justify-center gap-1.5 text-sm font-medium"
+                    onClick={() => {
+                        tituloPedido.current?.focus({ preventScroll: true });
+                        tituloPedido.current?.scrollIntoView({ block: 'start' });
+                    }}>
+                    <ShoppingCart className="size-4" /> Ver pedido ({carrito.length})
+                </button>
+                <Button
+                    type="button"
+                    data-pos-abrir-cobro
+                    onClick={onAbrirCobro}
+                    disabled={bloqueado || carrito.length === 0 || hayCantidadInvalida ||
+                        pedidoRecuperado?.perdido || pedidoRecuperado?.cobrado}
+                    aria-label={`Proceder al Cobro (Bs ${totalCarrito.toFixed(2)})`}
+                    className="accion-principal h-auto min-w-0 flex-wrap gap-x-2 gap-y-0 whitespace-normal py-2 text-base"
+                >
+                    <CreditCard className="size-5" />
+                    <span>Cobrar</span>
+                    <span className="importe-movil break-all tabular-nums">Bs {totalCarrito.toFixed(2)}</span>
+                </Button>
+            </div>
         </Card>
     );
 }

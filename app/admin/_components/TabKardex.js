@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import FilaAdaptable from './FilaAdaptable';
+import AccionFila from '@/components/AccionFila';
+import { useEffect, useRef, useState } from 'react';
 import { TIPOS_KARDEX } from '../../../lib/kardex';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,15 +10,12 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { 
     Layers, 
-    Search, 
     X, 
-    Edit2, 
-    Trash2, 
     ShieldCheck, 
     CheckCircle2, 
     AlertTriangle, 
     AlertCircle, 
-    BarChart3,
+    ChevronUp,
     Clock,
     ChevronLeft,
     ChevronRight,
@@ -36,10 +35,16 @@ import FormularioEliminarInsumo from './FormularioEliminarInsumo';
 import FormularioCorregirCompra from './FormularioCorregirCompra';
 import Adjuntos from './Adjuntos';
 import Ordenes from './Ordenes';
+import EncabezadoDesplegable from './EncabezadoDesplegable';
 import Precios from './Precios';
 import Intermedios, { VerElaboracion } from './Intermedios';
 
 const empaqueInicial = { modo: 'base', presentacionId: '', nombre: '', factor: '', envases: '', cantidadBaseReal: '' };
+
+const diaLocal = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/La_Paz' });
+const fechaStock = ins => (ins.fechaVencimiento || ins.fecha_vencimiento || '').slice(0, 10);
+const critico = ins => ins.estadoAlerta?.startsWith('CRÍTICO');
+const reponer = ins => ins.estadoAlerta?.startsWith('COMPRAR AHORA');
 
 const filtrosIniciales = { tipo: '', insumoId: '', desde: '', hasta: '' };
 
@@ -151,7 +156,7 @@ function EntradaPresentacion({ insumo, presentaciones, cantidadBase, onCantidadB
                     </label>
                 </div>
             )}
-            {Number.isFinite(totalBase) && totalBase > 0 && <p className="m-0 text-xs font-semibold text-sky-700">Movimiento físico: {totalBase} {unidad}</p>}
+            {Number.isFinite(totalBase) && totalBase > 0 && <p className="m-0 text-xs font-semibold text-teal-700">Movimiento físico: {totalBase} {unidad}</p>}
         </div>
     );
 }
@@ -164,6 +169,7 @@ export default function TabKardex({
     limpiarAlertas
 }) {
     // Buscador y Paginación de Insumos
+    const [estadoStock, setEstadoStock] = useState('todos');
     const [busquedaInsumos, setBusquedaInsumos] = useState('');
     const [paginaInsumos, setPaginaInsumos] = useState(1);
     const [limitePorPaginaInsumos, setLimitePorPaginaInsumos] = useState(10);
@@ -265,15 +271,62 @@ export default function TabKardex({
     // Verificación de Integridad Kardex
     const [resultadoIntegridadKardex, setResultadoIntegridadKardex] = useState(null);
 
-    // Barra colapsable del Kardex (oculto por defecto)
     const [mostrarKardex, setMostrarKardex] = useState(false);
+    const encabezadoKardex = useRef(null);
+
+    useEffect(() => {
+        function abrirDesdeEnlace() {
+            if (window.location.hash === '#kardex-insumos') {
+                setMostrarKardex(true);
+                encabezadoKardex.current?.focus({ preventScroll: true });
+            }
+        }
+        abrirDesdeEnlace();
+        window.addEventListener('hashchange', abrirDesdeEnlace);
+        return () => window.removeEventListener('hashchange', abrirDesdeEnlace);
+    }, []);
+
+    useEffect(() => {
+        if (!mostrarKardex) return;
+        const encabezado = encabezadoKardex.current;
+        if (window.location.hash === '#kardex-insumos' || encabezado.getBoundingClientRect().top > window.innerHeight / 2) {
+            encabezado.scrollIntoView({ block: 'start' });
+        }
+    }, [mostrarKardex]);
+
+    function cerrarKardex() {
+        if (window.location.hash === '#kardex-insumos') {
+            window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+        }
+        setMostrarKardex(false);
+        encabezadoKardex.current.focus();
+    }
 
     const historial = useHistorialKardex(datos?.kardexDetallado, mostrarKardex);
     const { filtros, filtrar } = historial;
 
     // Filtro y Paginación de Insumos
     const listaInsumosCompleta = datos?.prediccionInsumos || [];
+    const hoy = diaLocal.format(new Date());
+    const limite = new Date(hoy);
+    limite.setUTCDate(limite.getUTCDate() + 30);
+    const hasta = limite.toISOString().slice(0, 10);
+    const conFecha = ins => ins.stockActual > 0 && Boolean(fechaStock(ins));
+    const alertas = [
+        { id: 'todos', texto: 'Todos', incluye: () => true },
+        { id: 'critico', texto: 'Stock crítico', incluye: critico },
+        { id: 'comprar', texto: 'Por reponer', incluye: reponer }
+    ];
+    if (Number(datos?.configuracionNegocio?.usa_vencimiento)) {
+        alertas.push({ id: 'proximos', texto: 'Por vencer', incluye: ins =>
+            conFecha(ins) && fechaStock(ins) >= hoy && fechaStock(ins) <= hasta });
+        if (estadoStock === 'vencidos' || listaInsumosCompleta.some(ins => conFecha(ins) && fechaStock(ins) < hoy)) {
+            alertas.push({ id: 'vencidos', texto: 'Vencidos', incluye: ins => conFecha(ins) && fechaStock(ins) < hoy });
+        }
+    }
+    const filtroStock = alertas.find(opcion => opcion.id === estadoStock) || alertas[0];
     const insumosFiltrados = listaInsumosCompleta.filter((ins) => {
+        if (!filtroStock.incluye(ins)) return false;
         if (!busquedaInsumos.trim()) return true;
         const termino = busquedaInsumos.toLowerCase();
         return (
@@ -326,6 +379,24 @@ export default function TabKardex({
             await cargarTodo?.();
         } catch (err) {
             setError?.(err.message);
+        }
+    }
+
+    function seleccionarCompra(id, irAlFormulario = false) {
+        if (registrandoCompra) return;
+        if (String(id) !== String(compraInsumoId)) {
+            if ((compraCantidad || compraCostoTotal || compraFechaVencimiento || compraEmpaque !== empaqueInicial) &&
+                !window.confirm('¿Cambiar de insumo y limpiar la cantidad, el empaque, el costo y el vencimiento de la compra en curso?')) return;
+            setCompraInsumoId(id);
+            setCompraCantidad('');
+            setCompraEmpaque(empaqueInicial);
+            setCompraCostoTotal('');
+            setCompraFechaVencimiento('');
+        }
+        if (irAlFormulario) {
+            const panel = document.getElementById('compra-insumos');
+            panel.focus({ preventScroll: true });
+            panel.scrollIntoView({ block: 'start' });
         }
     }
 
@@ -480,37 +551,40 @@ export default function TabKardex({
     const insumoCompra = (datos?.insumos || []).find((i) => String(i.id) === String(compraInsumoId || datos?.insumos?.[0]?.id));
 
     return (
-        <div className="flex min-w-0 flex-col gap-6">
-            <Intermedios insumos={datos?.insumos || []} cargarTodo={cargarTodo} />
-            <Ordenes insumos={datos?.insumos || []} presentaciones={datos?.presentacionesStock || []}
-                cargarTodo={recargarTrasCompra} />
-            <Precios insumos={datos?.insumos || []} kardex={datos?.kardexDetallado?.kardexInsumos || []}
-                revision={revisionPrecios} />
+        <div className="flex min-w-0 flex-col gap-4">
+            <nav aria-label="Secciones de insumos" className="enlaces-seccion">
+                <a href="#stock-insumos">Existencias</a>
+                <a href="#compra-insumos">Compras</a>
+                <a href="#nuevo-insumo">Nuevo insumo</a>
+                <a href="#mermas-insumos">Mermas</a>
+                <a href="#conteo-insumos">Conteo</a>
+                <a href="#kardex-insumos">Kardex</a>
+            </nav>
             {/* SECCIÓN PUNTO DE REORDEN Y ESTADO DE INSUMOS */}
-            <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
+            <section id="stock-insumos" tabIndex={-1} className="bg-white min-w-0 p-3 sm:p-5 rounded-xl border border-slate-200">
                 <div className="flex justify-between items-center flex-wrap gap-3 mb-4">
                     <div>
                         <h2 className="text-xl font-bold text-slate-900 m-0 flex items-center gap-2">
-                            <Layers className="w-5 h-5 text-slate-700" />
-                            <span>Estado de Materiales / Insumos y Punto de Reorden</span>
+                            <Layers className="size-5 shrink-0 text-slate-700" />
+                            <span>Existencias</span>
                         </h2>
                         <span className="text-xs text-slate-500">
-                            {insumosFiltrados.length} insumo(s) encontrado(s) de un total de {listaInsumosCompleta.length}
+                            {insumosFiltrados.length} de {listaInsumosCompleta.length}
                         </span>
                     </div>
 
                     {/* Buscador Rápido y Selector de Límite de Insumos */}
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <div className="relative min-w-[240px]">
+                    <div className="flex min-w-0 items-center gap-2 max-sm:w-full">
+                        <div className="relative w-full min-w-0 sm:w-64">
                             <Input
                                 type="text"
-                                placeholder="Buscar insumo por nombre o alerta..."
+                                aria-label="Buscar insumo por nombre o alerta" placeholder="Buscar insumo…"
                                 value={busquedaInsumos}
                                 onChange={(e) => {
                                     setBusquedaInsumos(e.target.value);
                                     setPaginaInsumos(1);
                                 }}
-                                className="h-9 pr-8 text-xs bg-white"
+                                className="h-11 rounded-xl pr-8 text-base sm:text-sm bg-white"
                             />
                             {busquedaInsumos && (
                                 <button
@@ -533,7 +607,7 @@ export default function TabKardex({
                                 setLimitePorPaginaInsumos(Number(e.target.value));
                                 setPaginaInsumos(1);
                             }}
-                            className="h-9 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs shadow-sm focus:outline-none"
+                            className="h-11 rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-xs shadow-sm focus:outline-none"
                             title="Insumos por página"
                         >
                             <option value={5}>5 por pág.</option>
@@ -544,19 +618,31 @@ export default function TabKardex({
                     </div>
                 </div>
 
+                <div role="group" aria-label="Filtrar existencias" className="mb-3 flex flex-wrap gap-1.5">
+                    {alertas.map(opcion => (
+                        <button key={opcion.id} type="button" aria-pressed={filtroStock.id === opcion.id}
+                            onClick={() => { setEstadoStock(opcion.id); setPaginaInsumos(1); }}
+                            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2.5 max-sm:grow text-xs font-medium text-slate-700 hover:bg-slate-50 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-white sm:text-sm">
+                            {opcion.texto}
+                            <span className="font-bold tabular-nums">{listaInsumosCompleta.filter(opcion.incluye).length}</span>
+                        </button>
+                    ))}
+                </div>
+                {filtroStock.id === 'proximos' && <p className="mb-3 text-xs text-slate-600">Con saldo y vencimiento entre hoy y los próximos 30 días, según la hora de Bolivia.</p>}
+
                 {listaInsumosCompleta.length === 0 ? (
                     <p className="text-slate-500 text-sm">No hay materiales o insumos registrados todavía.</p>
                 ) : insumosFiltrados.length === 0 ? (
                     <div className="p-8 text-center text-slate-500 bg-slate-50 rounded-lg text-sm">
-                        No se encontraron insumos que coincidan con &ldquo;<strong>{busquedaInsumos}</strong>&rdquo;.
+                        No hay insumos que coincidan con estos filtros.
                     </div>
                 ) : (
                     <>
                         <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                            <Table>
+                            <Table className="tabla-adaptable">
                                 <TableHeader>
                                     <TableRow className="bg-slate-50">
-                                        <TableHead className="font-bold text-slate-900">Material / Insumo</TableHead>
+                                        <TableHead className="font-bold text-slate-900">Insumo</TableHead>
                                         <TableHead className="font-bold text-slate-900">Stock Actual</TableHead>
                                         <TableHead className="font-bold text-slate-900">Consumo Diario Prom.</TableHead>
                                         <TableHead className="font-bold text-slate-900">Punto Reorden (ROP)</TableHead>
@@ -569,7 +655,7 @@ export default function TabKardex({
                                 </TableHeader>
                                 <TableBody>
                                     {insumosPaginados.map((ins) => (
-                                        <TableRow key={ins.insumoId}>
+                                        <FilaAdaptable key={ins.insumoId} tipo="insumos" nombre={ins.nombre}>
                                             <TableCell className="font-bold text-slate-900">{ins.nombre}</TableCell>
                                             <TableCell>{ins.stockActual} {ins.unidad}</TableCell>
                                             <TableCell>{ins.consumoPromedioDiario} {ins.unidad}/día</TableCell>
@@ -577,53 +663,37 @@ export default function TabKardex({
                                             <TableCell>{ins.cantidadSugeridaCompra} {ins.unidad}</TableCell>
                                             <TableCell>Bs {ins.costoEstimadoCompra.toFixed(2)}</TableCell>
                                             <TableCell>
-                                                {ins.estadoAlerta === 'OK' ? (
-                                                    <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border border-emerald-300 font-bold text-xs">
-                                                        OK
-                                                    </Badge>
-                                                ) : (
-                                                    <Badge variant="destructive" className="bg-red-100 text-red-800 hover:bg-red-100 border border-red-300 font-bold text-xs">
-                                                        {ins.estadoAlerta}
-                                                    </Badge>
-                                                )}
+                                                <Badge title={ins.estadoAlerta} className={critico(ins)
+                                                    ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                                    : reponer(ins) ? 'bg-amber-50 text-amber-900 border-amber-200'
+                                                    : 'bg-teal-50 text-teal-800 border-teal-200'}>
+                                                    {critico(ins) ? 'Crítico' : reponer(ins) ? 'Por reponer' : ins.estadoAlerta}
+                                                </Badge>
                                             </TableCell>
                                             <TableCell>
                                                 {ins.fechaVencimiento || ins.fecha_vencimiento ? (
                                                     <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 font-medium text-[11px] whitespace-nowrap inline-flex items-center gap-1">
                                                         <Clock className="w-3 h-3 text-amber-700" />
-                                                        <span>{ins.fechaVencimiento || ins.fecha_vencimiento}</span>
+                                                        <span>{conFecha(ins) && fechaStock(ins) < hoy ? 'Vencido · ' : ''}{fechaStock(ins)}</span>
                                                     </Badge>
                                                 ) : (
                                                     <span className="text-slate-400 text-xs italic">-</span>
                                                 )}
                                             </TableCell>
-                                            <TableCell className="text-center">
+                                            <TableCell className="px-1.5 py-1 text-center">
                                                 <div className="flex items-center justify-center gap-1.5">
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="outline"
-                                                        onClick={() => abrirModalEditarInsumo(ins)}
-                                                        className="h-7 px-2.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 cursor-pointer gap-1"
-                                                        title="Editar datos del insumo"
-                                                    >
-                                                        <Edit2 className="w-3 h-3" />
-                                                        <span>Editar</span>
-                                                    </Button>
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="outline"
-                                                        onClick={() => abrirModalEliminarInsumo(ins)}
-                                                        className="h-7 px-2 text-xs font-semibold text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200 cursor-pointer gap-1"
-                                                        title="Eliminar insumo del inventario"
-                                                    >
-                                                        <Trash2 className="w-3 h-3" />
-                                                        <span>Eliminar</span>
-                                                    </Button>
+                                                    {(critico(ins) || reponer(ins)) && (
+                                                        <button type="button" disabled={registrandoCompra} aria-label={`Registrar compra de ${ins.nombre}`}
+                                                            className="min-h-11 rounded-xl bg-teal-50 px-1 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-50 sm:px-3 sm:text-sm"
+                                                            onClick={() => seleccionarCompra(ins.insumoId, true)}>Registrar compra</button>
+                                                    )}
+                                                    <AccionFila accion="Editar" objeto={ins.nombre}
+                                                        onClick={() => abrirModalEditarInsumo(ins)} />
+                                                    <AccionFila accion="Eliminar" objeto={ins.nombre}
+                                                        onClick={() => abrirModalEliminarInsumo(ins)} />
                                                 </div>
                                             </TableCell>
-                                        </TableRow>
+                                        </FilaAdaptable>
                                     ))}
                                 </TableBody>
                             </Table>
@@ -665,14 +735,20 @@ export default function TabKardex({
                 )}
             </section>
 
+            <Intermedios insumos={datos?.insumos || []} cargarTodo={cargarTodo} />
+            <Ordenes insumos={datos?.insumos || []} presentaciones={datos?.presentacionesStock || []}
+                cargarTodo={recargarTrasCompra} />
+            <Precios insumos={datos?.insumos || []} kardex={datos?.kardexDetallado?.kardexInsumos || []}
+                revision={revisionPrecios} />
             {/* FORMULARIOS DE COMPRA Y CREACIÓN DE INSUMOS */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-3">
-                    <h3 className="text-lg font-bold text-slate-900 m-0">Registrar Compra de Material / Insumo (CPP - NIC 2)</h3>
+            <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
+                <section id="compra-insumos" tabIndex={-1} className="bg-white min-w-0 p-3 sm:p-5 rounded-xl border border-slate-200 flex flex-col gap-3">
+                    <h3 className="text-lg font-bold text-slate-900 m-0">Registrar compra</h3>
+                    <p className="text-xs text-slate-600">Actualiza el costo promedio ponderado (CPP) según la NIC 2.</p>
                     <form onSubmit={handleCompraCPP} className="flex flex-col gap-3">
                         <label className="text-xs font-semibold text-slate-700 flex flex-col gap-1">
                             Seleccionar Material / Insumo:
-                            <select value={compraInsumoId} onChange={(e) => { setCompraInsumoId(e.target.value); setCompraCantidad(''); setCompraEmpaque(empaqueInicial); }} className="w-full h-9 rounded-md border border-slate-300 bg-white px-3 py-1 text-sm shadow-sm focus:outline-none">
+                            <select value={compraInsumoId} disabled={registrandoCompra} onChange={e => seleccionarCompra(e.target.value)} className="w-full h-9 rounded-md border border-slate-300 bg-white px-3 py-1 text-sm shadow-sm focus:outline-none">
                                 {(datos?.insumos || []).map((i) => (
                                     <option key={i.id} value={i.id}>
                                         {i.nombre} (Stock: {i.stock_actual} {i.unidad_medida})
@@ -742,12 +818,12 @@ export default function TabKardex({
                                 type="checkbox"
                                 checked={compraConFactura}
                                 onChange={(e) => setCompraConFactura(e.target.checked)}
-                                className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                                className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
                             />
                             <span>Compra con Factura Fiscal (Genera Crédito Fiscal IVA)</span>
                         </label>
                         {compraConFactura && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-sky-50/50 border border-sky-100 rounded-lg">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-teal-50/50 border border-teal-100 rounded-lg">
                                 <label className="text-xs font-semibold text-slate-700 flex flex-col gap-1">
                                     Fecha real de la factura:
                                     <Input type="date" value={compraFechaFactura} onChange={(e) => setCompraFechaFactura(e.target.value)} className="bg-white" />
@@ -788,8 +864,8 @@ export default function TabKardex({
                     </form>
                 </section>
 
-                <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-3">
-                    <h3 className="text-lg font-bold text-slate-900 m-0">Registrar Nuevo Material / Insumo</h3>
+                <section id="nuevo-insumo" tabIndex={-1} className="bg-white min-w-0 p-3 sm:p-5 rounded-xl border border-slate-200 flex flex-col gap-3">
+                    <h3 className="text-lg font-bold text-slate-900 m-0">Nuevo insumo</h3>
                     <form onSubmit={handleCrearInsumo} className="flex flex-col gap-3">
                         <label className="text-xs font-semibold text-slate-700 flex flex-col gap-1">
                             Nombre del Material, Pieza o Ingrediente:
@@ -826,7 +902,7 @@ export default function TabKardex({
                                     setInsTieneVencimiento(e.target.checked);
                                     if (!e.target.checked) setInsFechaVencimiento('');
                                 }}
-                                className="rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
+                                className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
                             />
                             <label htmlFor="checkInsVencimientoTab" className="text-xs font-medium text-slate-700 cursor-pointer">
                                 ¿Tiene fecha de vencimiento?
@@ -848,7 +924,7 @@ export default function TabKardex({
                                 className="bg-white"
                             />
                         </label>
-                        <Button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white font-bold mt-1">
+                        <Button type="submit" className="bg-teal-600 hover:bg-teal-700 text-white font-bold mt-1">
                             Crear Material / Insumo
                         </Button>
                     </form>
@@ -856,7 +932,7 @@ export default function TabKardex({
             </div>
 
             {/* FORMULARIO DE MERMAS DE INSUMOS */}
-            <section className="bg-red-50/40 p-5 rounded-lg border border-red-200 shadow-sm flex flex-col gap-3">
+            <section id="mermas-insumos" tabIndex={-1} className="bg-red-50/40 min-w-0 p-3 sm:p-5 rounded-xl border border-red-200 flex flex-col gap-3">
                 <h3 className="text-lg font-bold text-red-800 m-0 flex items-center gap-2">
                     <AlertTriangle className="w-5 h-5 text-red-700" />
                     <span>Registrar Merma / Desperdicio de Material o Insumo</span>
@@ -959,7 +1035,7 @@ export default function TabKardex({
                 )}
             </section>
 
-            <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-3">
+            <section id="conteo-insumos" tabIndex={-1} className="bg-white min-w-0 p-3 sm:p-5 rounded-xl border border-slate-200 flex flex-col gap-3">
                 <h3 className="text-lg font-bold text-slate-900 m-0">Conteo físico de insumos</h3>
                 <p className="text-xs text-slate-600 m-0">Ajuste inmediato de un insumo. Para guardar avances y revisar movimientos desde el corte, abre Inventario físico desde el celular.</p>
                 {(() => {
@@ -999,93 +1075,47 @@ export default function TabKardex({
                 })()}
             </section>
 
-            {/* BARRA DESPLEGABLE DE KARDEX (OCULTO POR DEFECTO) */}
-            <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden transition-all">
-                <button
-                    type="button"
-                    onClick={() => setMostrarKardex((prev) => !prev)}
-                    aria-expanded={mostrarKardex}
-                    className={`w-full flex flex-wrap gap-2 items-center justify-between p-4 sm:p-5 bg-gradient-to-r from-slate-50 via-white to-slate-50 hover:bg-slate-100/80 transition-colors text-left cursor-pointer ${
-                        mostrarKardex ? 'border-b border-slate-200' : ''
-                    }`}
-                >
-                    <div className="flex items-center gap-3.5">
-                        <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
-                            mostrarKardex ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-700'
-                        }`}>
-                            <BarChart3 className="w-5 h-5" />
-                        </div>
-                        <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <h3 className="text-base sm:text-lg font-bold text-slate-900 m-0">
-                                    Historial y Auditoría de Kardex (NIC 2)
-                                </h3>
-                                <Badge variant="outline" className="text-[11px] font-semibold bg-white text-slate-700 border-slate-300">
-                                    {historial.filas.length} movs. en esta página
-                                </Badge>
-                            </div>
-                            <p className="text-xs text-slate-500 m-0 mt-0.5">
-                                {mostrarKardex
-                                    ? 'Haz clic para contraer y ocultar las tablas del Kardex y la auditoría'
-                                    : 'Consulta las compras y otros movimientos por insumo y fecha, o verifica la integridad del inventario.'}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 pl-3 shrink-0">
-                        <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                            mostrarKardex
-                                ? 'bg-slate-900 text-white shadow-xs'
-                                : 'bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200'
-                        }`}>
-                            <span>{mostrarKardex ? 'Ocultar Kardex' : 'Desplegar Kardex'}</span>
-                            <svg
-                                className={`w-3.5 h-3.5 transition-transform duration-300 ease-in-out ${
-                                    mostrarKardex ? 'rotate-180' : 'rotate-0'
-                                }`}
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth={2.5}
-                            >
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                            </svg>
+            <div className="min-w-0 rounded-xl border border-slate-200 bg-white">
+                <h2>
+                    <EncabezadoDesplegable
+                        id="kardex-insumos"
+                        ref={encabezadoKardex}
+                        abierto={mostrarKardex}
+                        aria-controls="contenido-kardex"
+                        onClick={() => mostrarKardex ? cerrarKardex() : setMostrarKardex(true)}
+                        className="scroll-mt-20 border-0 p-3 text-base font-semibold sm:px-5"
+                    >
+                        Kardex
+                        <span className="sr-only">{mostrarKardex ? 'Ocultar Kardex' : 'Desplegar Kardex'}</span>
+                        <span className="mt-0.5 block text-xs font-normal text-slate-600">
+                            {historial.error ? 'Revisa los filtros o la consulta' : historial.cargando ? 'Cargando movimientos…'
+                                : `${historial.filas.length} ${historial.filas.length === 1 ? 'movimiento' : 'movimientos'} en esta página`}
                         </span>
-                    </div>
-                </button>
-
-                {/* CONTENIDO DESPLEGABLE CON ANIMACIÓN DE ACORDEÓN SUAVE */}
-                <div
-                    inert={!mostrarKardex}
-                    className={`grid transition-[grid-template-rows] duration-300 ease-in-out ${
-                        mostrarKardex ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
-                    }`}
-                >
-                    <div className="overflow-hidden">
-                        <div
-                            className={`p-4 sm:p-5 bg-slate-50/60 flex flex-col gap-6 border-t border-slate-100 transition-opacity duration-300 ease-in-out ${
-                                mostrarKardex ? 'opacity-100' : 'opacity-0 pointer-events-none'
-                            }`}
-                        >
-                        {/* VERIFICACIÓN DE INTEGRIDAD KARDEX */}
-                        <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-3">
-                            <div className="flex justify-between items-center flex-wrap gap-3">
+                        {resultadoIntegridadKardex?.integridadOk === false && (
+                            <span className="block text-sm text-red-800">Descuadres detectados en la auditoría</span>
+                        )}
+                    </EncabezadoDesplegable>
+                </h2>
+                <div id="contenido-kardex" hidden={!mostrarKardex} className="panel-desplegable">
+                    <div className="flex min-w-0 flex-col gap-4 border-t border-slate-100 p-3 sm:p-5">
+                        <section className="flex min-w-0 flex-col gap-3 border-b border-slate-200 pb-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                    <h3 className="text-lg font-bold text-slate-900 m-0 flex items-center gap-2">
-                                        <ShieldCheck className="w-5 h-5 text-slate-700" />
-                                        <span>Verificación de Integridad del Kardex (NIC 2)</span>
+                                    <h3 className="flex items-center gap-2 text-sm font-semibold sm:text-base">
+                                        <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-primary" />
+                                        Integridad del inventario (NIC 2)
                                     </h3>
-                                    <p className="text-xs text-slate-500 m-0 mt-0.5">
-                                        Comprueba que el stock físico actual coincida exactamente con la reconstrucción matemática de los movimientos de Kardex.
+                                    <p className="mt-1 text-xs text-slate-600">
+                                        Compara las existencias con los movimientos registrados.
                                     </p>
                                 </div>
                                 <Button
                                     type="button"
                                     onClick={handleVerificarIntegridadKardex}
-                                    className="max-w-full h-auto py-2 whitespace-normal bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs gap-1.5"
+                                    variant="outline"
+                                    className="h-auto min-h-11 w-full whitespace-normal rounded-xl text-primary sm:w-auto"
                                 >
-                                    <Search className="w-3.5 h-3.5" />
-                                    <span>Auditar Integridad del Kardex Ahora</span>
+                                    Auditar Integridad del Kardex Ahora
                                 </Button>
                             </div>
                             {resultadoIntegridadKardex && (
@@ -1107,15 +1137,12 @@ export default function TabKardex({
                         </section>
 
                         {/* TABLA KARDEX CRONOLÓGICO DE INSUMOS */}
-                        <section aria-labelledby="titulo-kardex-insumos" className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-3">
-                            <h3 id="titulo-kardex-insumos" className="text-lg font-bold text-slate-900 m-0 flex items-center gap-2">
-                                <Layers className="w-5 h-5 text-slate-700" />
-                                <span>Kardex Cronológico de Materiales e Insumos</span>
-                            </h3>
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5 xl:items-end">
-                                <label className="min-w-0 text-sm font-medium">
+                        <section aria-labelledby="titulo-kardex-insumos" className="relative flex min-w-0 flex-col gap-3">
+                            <h3 id="titulo-kardex-insumos" className="sr-only">Kardex Cronológico de Materiales e Insumos</h3>
+                            <div className="grid grid-cols-2 items-end gap-2 sm:gap-3 xl:grid-cols-5">
+                                <label className="col-span-2 min-w-0 text-sm font-medium sm:col-span-1">
                                     Tipo de movimiento
-                                    <select className="mt-1 h-10 w-full rounded-md border border-slate-300 bg-white px-2"
+                                    <select className="mt-1 h-11 w-full rounded-lg border border-slate-300 bg-white px-2"
                                         value={filtros.tipo} onChange={e => filtrar({ tipo: e.target.value })}>
                                         <option value="">Todos los movimientos</option>
                                         {Object.entries(TIPOS_KARDEX).map(([tipo, nombre]) => (
@@ -1123,9 +1150,9 @@ export default function TabKardex({
                                         ))}
                                     </select>
                                 </label>
-                                <label className="min-w-0 text-sm font-medium">
+                                <label className="col-span-2 min-w-0 text-sm font-medium sm:col-span-1">
                                     Insumo del Kardex
-                                    <select className="mt-1 h-10 w-full rounded-md border border-slate-300 bg-white px-2"
+                                    <select className="mt-1 h-11 w-full rounded-lg border border-slate-300 bg-white px-2"
                                         value={filtros.insumoId} onChange={e => filtrar({ insumoId: e.target.value })}>
                                         <option value="">Todos los insumos</option>
                                         {(datos?.insumos || []).map(i => <option key={i.id} value={i.id}>{i.nombre}</option>)}
@@ -1133,15 +1160,15 @@ export default function TabKardex({
                                 </label>
                                 <label className="min-w-0 text-sm font-medium">
                                     Registro desde
-                                    <Input type="date" className="mt-1 h-10 min-w-0" value={filtros.desde}
+                                    <Input type="date" className="mt-1 h-11 min-w-0 px-1.5 text-xs sm:px-3 sm:text-sm" value={filtros.desde}
                                         onChange={e => filtrar({ desde: e.target.value })} />
                                 </label>
                                 <label className="min-w-0 text-sm font-medium">
                                     Registro hasta
-                                    <Input type="date" className="mt-1 h-10 min-w-0" value={filtros.hasta}
+                                    <Input type="date" className="mt-1 h-11 min-w-0 px-1.5 text-xs sm:px-3 sm:text-sm" value={filtros.hasta}
                                         onChange={e => filtrar({ hasta: e.target.value })} />
                                 </label>
-                                <Button type="button" variant="outline" onClick={() => filtrar(filtrosIniciales)}>
+                                <Button type="button" variant="outline" className="col-span-2 min-h-11 rounded-xl xl:col-span-1" onClick={() => filtrar(filtrosIniciales)}>
                                     Limpiar filtros
                                 </Button>
                             </div>
@@ -1162,8 +1189,8 @@ export default function TabKardex({
                             ) : historial.filas.length === 0 ? (
                                 <p role="status" className="text-sm text-slate-600">No hay movimientos para estos filtros.</p>
                             ) : (
-                                <div className="overflow-x-auto max-h-80 border border-slate-200 rounded-lg">
-                                    <Table className="text-xs">
+                                <div className="overflow-x-auto max-h-[65dvh] md:max-h-80 border border-slate-200 rounded-lg">
+                                    <Table className="tabla-adaptable text-xs">
                                         <TableHeader className="sticky top-0 bg-slate-50">
                                             <TableRow>
                                                 <TableHead className="font-bold text-slate-900">ID</TableHead>
@@ -1180,7 +1207,7 @@ export default function TabKardex({
                                         </TableHeader>
                                         <TableBody>
                                             {historial.filas.map((k) => (
-                                                <TableRow key={k.id}>
+                                                <FilaAdaptable key={k.id} tipo="kardex" nombre={`movimiento ${k.id} de ${k.item_nombre}`}>
                                                     <TableCell>#{k.id}</TableCell>
                                                     <TableCell className="whitespace-nowrap">
                                                         {k.fecha_hora}
@@ -1193,7 +1220,7 @@ export default function TabKardex({
                                                                 MERMA
                                                             </Badge>
                                                         ) : k.tipo === 'consumo_venta' ? (
-                                                            <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-300 font-bold text-[10px]">
+                                                            <Badge variant="outline" className="bg-teal-50 text-teal-700 border-teal-300 font-bold text-[10px]">
                                                                 CONSUMO VENTA
                                                             </Badge>
                                                         ) : k.tipo === 'produccion' || k.tipo === 'consumo_produccion' ? (
@@ -1242,7 +1269,7 @@ export default function TabKardex({
                                                             </div>
                                                         )}
                                                     </TableCell>
-                                                </TableRow>
+                                                </FilaAdaptable>
                                             ))}
                                         </TableBody>
                                     </Table>
@@ -1259,36 +1286,19 @@ export default function TabKardex({
                             )}
                         </section>
 
-                        {/* BOTÓN AL PIE PARA CONTRAER/OCULTAR */}
-                        <div className="flex justify-center pt-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setMostrarKardex(false)}
-                                className="text-xs text-slate-600 hover:text-slate-900 gap-1.5"
-                            >
-                                <svg
-                                    className="w-3.5 h-3.5 rotate-180"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                    strokeWidth={2.5}
-                                >
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                                </svg>
-                                Ocultar Kardex
-                            </Button>
-                        </div>
+                        <button type="button" onClick={cerrarKardex}
+                            className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-sm font-medium text-primary hover:bg-slate-50">
+                            Contraer historial
+                            <ChevronUp aria-hidden="true" className="size-5 shrink-0" />
+                        </button>
                     </div>
                 </div>
-            </div>
             </div>
 
             {insumoAEditar && (
                 <FormularioEditarInsumo key={insumoAEditar.id || insumoAEditar.insumoId}
                     insumoAEditar={insumoAEditar} onClose={() => setInsumoAEditar(null)}
-                    limpiarAlertas={limpiarAlertas} setMensaje={setMensaje} setError={setError} cargarTodo={cargarTodo}
+                    limpiarAlertas={limpiarAlertas} setMensaje={setMensaje} setError={setError} cargarTodo={() => cargarTodo?.(undefined, { mostrarCarga: false })}
                     opcionesUnidades={OPCIONES_UNIDADES_MEDIDA} />
             )}
             {insumoAEliminar && (

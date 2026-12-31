@@ -8,6 +8,12 @@
 - Fases de auditoría: al comenzar, lee el procedimiento local `soluciones promts/soluciones de auditoria/prompt - cierre de cada fase.txt` y registra el estado inicial. Guarda y verifica el informe de la fase antes de comunicar el cierre.
 - Funcionalidad nueva o refactor extenso: lee [phase-planner](skills/phase-planner/SKILL.md) antes de planificar. Recomienda modelo y esfuerzo por fase sin bloquear el trabajo por esa elección.
 
+## Imágenes y logos para UI/UX y frontend
+
+- Consulta primero `biblioteca-imagenes/` en la raíz del proyecto. Conserva intactos los originales y guarda cada versión corregida en `biblioteca-imagenes/correccion/` con un nombre que identifique el original y el ajuste.
+- Nunca generes ni dibujes imágenes o logos desde cero. Si hace falta una imagen nueva, entrega solo un prompt listo para que el usuario la cree con otra IA o a mano. Incluye uso en la interfaz, composición, estilo, colores, dimensiones en píxeles, proporción, formato de archivo y fondo o transparencia.
+- Para imágenes y logos del usuario o del proyecto, aplica directamente los ajustes necesarios de tamaño, formato, recorte, márgenes o transparencia, incluida la eliminación del fondo. Conserva el diseño original y evita deformarlo.
+
 ## Referencias según la tarea
 
 | Si cambias o revisas | Lee antes |

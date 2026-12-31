@@ -149,6 +149,8 @@ antes de repetir. Evitar `down` y `demo down` en este procedimiento.
 
 ### Comprobar y publicar
 
+La entrada de la demo resuelve el servidor privado en un grupo de Nginx con memoria compartida. La imagen requiere Nginx 1.27.3 o posterior para actualizar el DNS mediante `resolve`. En los ensayos sin red, el destino fijo de bucle local sustituye al nombre y a la opción de resolución. El origen privado del panel admite TLS 1.2 y 1.3.
+
 Para comprobar solo la [entrada compartida](../deploy/demo/entrada.conf),
 usa una copia aislada en Linux con Node y Nginx en el PATH y sin salida
 de red. Desde la raíz ejecuta `node --test --test-concurrency=1 deploy/demo/entrada-d.test.cjs`.

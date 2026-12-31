@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const https = require('node:https');
+const { createSecureContext } = require('node:tls');
 const { readFileSync } = require('node:fs');
 const { randomBytes, randomUUID } = require('node:crypto');
 const { setTimeout: esperar } = require('node:timers/promises');
@@ -28,12 +29,13 @@ async function borde(t, acceso) {
 }
 
 function navegador(ca, token) {
+    const secureContext = createSecureContext({ ca });
     const cookies = new Map();
     function pedir(path, headers = {}, cuerpo) {
         const cookie = [...cookies].map(([k, v]) => k + '=' + v).join('; ');
         return new Promise((resolve, reject) => {
             const req = https.request({
-                hostname: '127.0.0.1', port: 8443, servername: host, ca, path, agent: false,
+                hostname: '127.0.0.1', port: 8443, servername: host, secureContext, path, agent: false,
                 rejectUnauthorized: true, method: cuerpo ? 'POST' : 'GET',
                 headers: { host, cookie, 'x-forwarded-proto': 'https', 'cf-access-jwt-assertion': token, ...headers }
             }, res => {

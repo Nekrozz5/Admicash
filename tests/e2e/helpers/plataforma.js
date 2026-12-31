@@ -11,12 +11,36 @@ const { prepararAltaPrivada } = require('../../../server/repositories/identidad-
 const panel = 'http://panel.localhost:' + process.env.POS_E2E_BOUND_PORT;
 const boton = (page, name) => page.getByRole('button', { name, exact: true });
 
-// Una invitación por control desechable, justo antes del ensayo (dura cinco minutos).
-async function prepararTitular() {
+function baseTemporal() {
     const base = new URL(process.env.CONTROL_DATABASE_URL).pathname.slice(1);
     if (!/^pos_f3_[a-f0-9]{20}_0$/.test(base) || !/^\d+$/.test(process.env.POS_E2E_BOUND_PORT)) {
         throw new Error('Se necesita el control temporal de Playwright.');
     }
+    return base;
+}
+
+// Solo se retira la identidad de esta prueba. La auditoría conserva sus eventos.
+async function retirarTitularDePrueba() {
+    const base = baseTemporal();
+    const control = new Pool({ connectionString: process.env.CONTROL_DATABASE_URL, max: 1 });
+    try {
+        await enTransaccionPostgres(control, async cliente => {
+            const { rows: [cuenta] } = await cliente.query(`SELECT id FROM plataforma_identidad
+                WHERE current_database() = $1 AND titular AND usuario = 'titular-e2e' FOR UPDATE`, [base]);
+            if (!cuenta) return;
+            await cliente.query('DELETE FROM plataforma_sesiones WHERE actor = $1', [cuenta.id]);
+            await cliente.query('DELETE FROM plataforma_reservas WHERE actor = $1', [cuenta.id]);
+            await cliente.query('DELETE FROM plataforma_retos WHERE actor = $1', [cuenta.id]);
+            await cliente.query('DELETE FROM plataforma_identidad WHERE id = $1', [cuenta.id]);
+        });
+    } finally {
+        await control.end();
+    }
+}
+
+// Una invitación por control desechable, justo antes del ensayo (dura cinco minutos).
+async function prepararTitular() {
+    const base = baseTemporal();
     const datos = {
         usuario: 'titular-e2e', password: randomBytes(20).toString('hex'),
         invitacion: randomBytes(32).toString('hex')
@@ -208,4 +232,4 @@ async function conPanelSuscripciones(browser, { pruebas = false, negocios }, eje
     }
 }
 
-module.exports = { panel, conPanelSuscripciones, inscribirTitular, ingresarPlataforma, credenciales, confirmarInscripcion, esperarAccion };
+module.exports = { panel, retirarTitularDePrueba, conPanelSuscripciones, inscribirTitular, ingresarPlataforma, credenciales, confirmarInscripcion, esperarAccion };

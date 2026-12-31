@@ -69,6 +69,10 @@ Configura `POSTGRES_TEST_URL` con la base de mantenimiento `postgres` de un
 clúster exclusivo de pruebas y un rol con permiso `CREATEDB`. Puedes exportar
 la variable o definirla en `.env.local`. Indica el servidor en la URL o usa
 un socket privado como en el ejemplo de WSL.
+El ensayo de vigencia manual exige un clúster exclusivo sin TCP. Si las demás
+pruebas usan TCP, define `POSTGRES_VIGENCIA_TEST_URL` con la URL de ese
+clúster temporal por socket, puerto y usuario explícitos. Quality lo crea
+para ese ensayo y lo detiene al terminar.
 El fixture rechaza otras bases y parámetros como `database`, `dbname` y
 `options`. Las pruebas crean y eliminan bases propias. `npm run test:postgres`
 falla antes de ejecutar la suite si `POSTGRES_TEST_URL` falta, está vacía o

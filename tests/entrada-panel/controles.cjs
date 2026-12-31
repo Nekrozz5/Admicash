@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const https = require('node:https');
+const { createSecureContext } = require('node:tls');
 const { readFileSync } = require('node:fs');
 const { networkInterfaces } = require('node:os');
 const { randomBytes, randomUUID } = require('node:crypto');
@@ -47,12 +48,13 @@ function recibirCookie(cadena, jar) {
 }
 
 function cliente(ca, token) {
+    const secureContext = createSecureContext({ ca });
     const jar = new Map();
     async function pedir(headers = {}, cuerpo) {
         const cookie = [...jar].map(([k, v]) => k + '=' + v).join('; ');
         const respuesta = await new Promise((resolve, reject) => {
             const req = https.request({
-                hostname: '127.0.0.1', servername: host, port: 8443, ca, rejectUnauthorized: true,
+                hostname: '127.0.0.1', servername: host, port: 8443, secureContext, rejectUnauthorized: true,
                 path: '/plataforma', method: cuerpo ? 'POST' : 'GET', agent: false,
                 headers: { host, cookie, 'x-forwarded-proto': 'https', 'cf-access-jwt-assertion': token, ...headers }
             }, res => {

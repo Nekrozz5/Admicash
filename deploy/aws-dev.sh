@@ -748,7 +748,7 @@ candidate test            Construye y comprueba la web y la entrada locales sin 
 candidate diff            Compara la candidata publicada con la pila ECS sin desplegar.
 panel plan-pos            Muestra el plan del rol de cajas sin conectarse a PostgreSQL.
 panel test                Empaqueta y prueba la sonda aislada sin publicar ni activar el panel.
-panel origen              Prueba D03 con dos tramos HTTPS y conector simulado, sin Docker ni red exterior.
+panel origen              Prueba D03 con TLS 1.2 y 1.3 permitidos y conector simulado, sin Docker ni red exterior.
 panel paquete             Ensaya el control y la identidad temporales en Docker aislado. No publica.
 panel plan                Comprueba imagen local y disponibilidad en ECR sin publicar.
 panel retirada            Comprueba la etiqueta remota de la sonda sin eliminar nada.

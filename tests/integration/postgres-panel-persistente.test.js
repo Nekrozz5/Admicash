@@ -12,9 +12,11 @@ const { listarTenantsActivos } = require('../../server/tenancy/tenant-registry')
 const { aleatorio } = require('../../server/lib/sesion-plataforma');
 const { prepararAltaPrivada } = require('../../server/repositories/identidad-plataforma.repo');
 const identidad = require('../../server/actions/identidad-plataforma.actions.js');
+// Las consultas históricas siguen siendo internas. El piloto solo publica el directorio acotado.
 const {
-    listarNegociosPlataforma: listar, obtenerNegocioPlataforma: ficha, listarAuditoriaPlataforma: historial
-} = require('../../server/actions/plataforma.actions.js');
+    listarNegocios: listar, obtenerNegocio: ficha
+} = require('../../server/repositories/plataforma.repo');
+const { listarAuditoriaPlataforma: historial } = require('../../server/actions/plataforma.actions.js');
 const { conciliarControl } = require('../../scripts/conciliar-control');
 const { planRol, verificarRol } = require('../../scripts/rol-panel');
 
@@ -135,11 +137,11 @@ test('D10 · el rol del primer ensayo no puede consultar la auditoría', soloEfi
             GRANT INSERT ON plataforma_eventos TO admicash_panel_legado`);
         const csrf = await ingresar(t, control, plan.control, 'admicash_panel_legado');
         const fallo = await historial({ csrf });
-        assert.equal(fallo.status, 503);
+        assert.equal(fallo.status, 403);
         assert.equal(fallo.data, undefined);
         await assert.rejects(obtenerPool(process.env.CONTROL_DATABASE_URL).query(
             'SELECT id FROM plataforma_eventos LIMIT 1'), { code: '42501' });
-        t.diagnostic('Panel local · historial con permisos del ensayo 503, SQL 42501');
+        t.diagnostic('Panel local · historial con permisos del ensayo 403, SQL 42501');
     });
 });
 
@@ -217,17 +219,16 @@ test('D05/D07/D10 · dos negocios v30, copia, reversión, ingreso y auditoría c
         await copia.query('GRANT SELECT (database_secret_ref) ON control_tenants TO admicash_panel_web');
         await assert.rejects(verificar(), /contrato/);
         await copia.query('REVOKE SELECT (database_secret_ref) ON control_tenants FROM admicash_panel_web');
-        await copia.query('REVOKE SELECT (actor) ON plataforma_eventos FROM admicash_panel_web');
-        await assert.rejects(verificar(), /contrato/);
+        // La web puede registrar eventos, pero no leerlos, ni siquiera por columna.
         await copia.query('GRANT SELECT (actor) ON plataforma_eventos TO admicash_panel_web');
+        await assert.rejects(verificar(), /contrato/);
+        await copia.query('REVOKE SELECT (actor) ON plataforma_eventos FROM admicash_panel_web');
         assert.ok((await verificar()).rolVerificado);
-        // Una tabla sin columnas adicionales hoy podría tenerlas después.
         await copia.query('GRANT SELECT ON plataforma_eventos TO admicash_panel_web');
         await assert.rejects(verificar(), /contrato/);
         await copia.query('REVOKE SELECT ON plataforma_eventos FROM admicash_panel_web');
-        await copia.query(`GRANT SELECT (id,instante,actor,operacion,destino,resultado,motivo,correlacion)
-            ON plataforma_eventos TO admicash_panel_web`);
         assert.ok((await verificar()).rolVerificado);
+        await assert.rejects(web.query('SELECT actor FROM plataforma_eventos'), { code: '42501' });
 
         const { rows: [limites] } = await web.query(`SELECT
             has_database_privilege($1, 'CONNECT') OR has_database_privilege($2, 'CONNECT') AS operativas,
@@ -262,9 +263,12 @@ test('D05/D07/D10 · dos negocios v30, copia, reversión, ingreso y auditoría c
             assert.ok(!JSON.stringify(r).includes('pos_f3_'));
         }
         const auditoria = await historial({ csrf });
-        assert.equal(auditoria.status, 200);
-        for (const id of ids.values()) assert.ok(auditoria.data.eventos.some(e =>
-            e.operacion === 'negocios.leer' && e.destino === id && e.resultado === 'aceptado'));
+        assert.equal(auditoria.status, 403);
+        assert.equal(auditoria.data, undefined);
+        const { rows: eventos } = await copia.query(`SELECT destino FROM plataforma_eventos
+            WHERE operacion = 'negocios.leer' AND resultado = 'aceptado'
+            AND destino = ANY($1::uuid[])`, [[...ids.values()]]);
+        for (const id of ids.values()) assert.ok(eventos.some(e => e.destino === id));
         const cerrada = await identidad.cerrarSesionPlataforma({ csrf });
         assert.equal(cerrada.status, 204);
         assert.equal((await listar({ csrf })).ok, false);

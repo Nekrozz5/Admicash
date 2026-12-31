@@ -8,6 +8,7 @@ const { chmodSync, readdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync
 const { once } = require('node:events');
 const { get } = require('node:http');
 const { request } = require('node:https');
+const { createSecureContext } = require('node:tls');
 const { setTimeout: esperar } = require('node:timers/promises');
 const { abrirVentana, plazosApertura } = require('./persistente.cjs');
 
@@ -86,6 +87,7 @@ http {
 async function esperarRespuesta(web, signal, frontal, ca) {
     const inicio = performance.now();
     const host = new URL(web.PANEL_ORIGEN).hostname;
+    const secureContext = frontal ? createSecureContext({ ca }) : undefined;
     while (performance.now() - inicio < 20000) {
         signal.throwIfAborted();
         const ok = await new Promise(resolve => {
@@ -101,7 +103,7 @@ async function esperarRespuesta(web, signal, frontal, ca) {
                 resolve(frontal ? res.statusCode === 403 : res.statusCode === 307
                     && res.headers.location === web.PANEL_ORIGEN + '/plataforma');
             };
-            if (frontal) Object.assign(opciones, { servername: host, ca, rejectUnauthorized: true });
+            if (frontal) Object.assign(opciones, { servername: host, secureContext, rejectUnauthorized: true });
             const req = frontal ? request(opciones, recibir) : get(opciones, recibir);
             req.on('timeout', () => req.destroy());
             req.on('error', () => resolve(false));

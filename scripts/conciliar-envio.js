@@ -2,7 +2,8 @@
 
 // Ejecutor independiente de mantenimiento. No concede acceso al POS ni escribe en control.
 const { createHash } = require('node:crypto');
-const { lstat, mkdtemp, open, readFile, realpath, rename, writeFile } = require('node:fs/promises');
+const { constants } = require('node:fs');
+const { lstat, mkdtemp, open, realpath, rename, writeFile } = require('node:fs/promises');
 const { isAbsolute, join, resolve } = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const { Client } = require('pg');
@@ -24,10 +25,16 @@ async function sincronizar(dir) {
 }
 
 async function leerPendiente(ruta) {
-    const info = await lstat(ruta);
-    exigir(info.isFile() && info.nlink === 1 && info.uid === process.getuid() &&
-        (info.mode & 0o777) === 0o600 && info.size <= 512);
-    const texto = await readFile(ruta, 'utf8');
+    const descriptor = await open(ruta, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    let info, texto;
+    try {
+        info = await descriptor.stat();
+        exigir(info.isFile() && info.nlink === 1 && info.uid === process.getuid() &&
+            (info.mode & 0o777) === 0o600 && info.size <= 512);
+        texto = await descriptor.readFile('utf8');
+    } finally {
+        await descriptor.close();
+    }
     const datos = JSON.parse(texto);
     exigir(Object.keys(datos).sort().join() === 'checksum,corte,ejecucion' &&
         typeof datos.checksum === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(datos.checksum) &&

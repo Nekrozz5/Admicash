@@ -10,9 +10,10 @@ const { ejecutarConContextoTenant, obtenerContextoTenantActual } = require('../.
 const { crearUsuarioEnTenant } = require('../../server/repositories/auth.repo');
 const { crearTokenSesion, verificarTokenSesion } = require('../../server/lib/sesion');
 const { aleatorio, resumen, opcionesCookie, crearCsrf } = require('../../server/lib/sesion-plataforma');
+// Las consultas históricas siguen siendo internas. El piloto solo publica el directorio acotado.
 const {
-    listarNegociosPlataforma: listar, obtenerNegocioPlataforma: ficha, listarAuditoriaPlataforma: historial
-} = require('../../server/actions/plataforma.actions.js');
+    listarNegocios: listar, obtenerNegocio: ficha, listarAuditoria: historial
+} = require('../../server/repositories/plataforma.repo');
 const { asignarPlanPlataforma } = require('../../server/actions/planes.actions.js');
 const { registrarSuscripcionPlataforma } = require('../../server/actions/suscripciones.actions.js');
 const { consultarCuposPlataforma } = require('../../server/repositories/cupos.repo');
@@ -72,6 +73,18 @@ function rechazo(respuesta, status) {
     assert.equal(respuesta.data, undefined);
     assert.ok(!JSON.stringify(respuesta).includes(marca));
 }
+
+test('El piloto limita el directorio, rechaza la auditoría y exige CSRF', t =>
+    laboratorio(t, async ({ csrf }) => {
+        const acciones = require('../../server/actions/plataforma.actions.js');
+        const panel = datos(await acciones.consultarPanelTitularAction({ csrf }));
+        assert.deepEqual(panel.negocios.map(n => n.slug), ['cafeteria', 'tresaromas']);
+        assert.equal(panel.puedeGestionar, false);
+        rechazo(await acciones.consultarPanelTitularAction({}), 403);
+        rechazo(await acciones.listarAuditoriaPlataforma({ csrf }), 403);
+        assert.equal(acciones.listarNegociosPlataforma, undefined);
+        assert.equal(acciones.obtenerNegocioPlataforma, undefined);
+    }));
 
 test('15.03 · directorio vacío, totales de todo el filtro, fichas y fallos sin detalles técnicos', t =>
     laboratorio(t, async ({ control, actor, csrf }) => {
@@ -170,7 +183,7 @@ test('15.03 · historial por día boliviano, actor y destino sin repetir ni salt
         assert.equal(resto.siguiente, null);
     }));
 
-test('PANEL-002 y SOP-001 · el titular puede identificar los rechazos sin recibir el formulario', t =>
+test('PANEL-002 y SOP-001 · la auditoría interna identifica los rechazos sin exponer el formulario', t =>
     laboratorio(t, async ({ control, actor, csrf }) => {
         for (const [operacion, ejecutar] of [
             ['planes.asignar', asignarPlanPlataforma],
@@ -192,7 +205,7 @@ test('PANEL-002 y SOP-001 · el titular puede identificar los rechazos sin recib
         }
     }));
 
-test('15.03 · acciones directas, dos negocios con IDs locales iguales y ninguna conexión operativa', t =>
+test('15.03 · consultas internas, dos negocios con IDs locales iguales y ninguna conexión operativa', t =>
     laboratorio(t, async ({ control, actor, csrf, cookie, headers, pools, plan }) => {
         const sesiones = [];
         const negocios = {};

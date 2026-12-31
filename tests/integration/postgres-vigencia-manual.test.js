@@ -8,9 +8,11 @@ const { obtenerPool, cerrarPoolsPostgres, enTransaccionPostgres } = require('../
 const { ejecutarMigracionesControl, ejecutarMigracionesPlataforma, migrarVigenciaManual } =
     require('../../database/migraciones-control');
 
+const mantenimiento = process.env.POSTGRES_VIGENCIA_TEST_URL || process.env.POSTGRES_TEST_URL;
+
 async function preparar(t) {
     const original = process.env;
-    const url = new URL(original.POSTGRES_TEST_URL);
+    const url = new URL(mantenimiento);
     const socket = url.searchParams.get('host');
     assert.equal(original.NODE_ENV, 'test');
     assert.equal(url.hostname, '');
@@ -37,7 +39,7 @@ async function preparar(t) {
     await admin.query('CREATE DATABASE ' + base + ' TEMPLATE template0');
     creada = true;
     url.pathname = '/' + base;
-    process.env = { ...original, CONTROL_DATABASE_URL: url.href, PANEL_HABILITADO: 'false' };
+    process.env = { ...original, POSTGRES_TEST_URL: mantenimiento, CONTROL_DATABASE_URL: url.href, PANEL_HABILITADO: 'false' };
     await ejecutarMigracionesControl();
     await ejecutarMigracionesPlataforma();
     await migrarVigenciaManual();
@@ -50,7 +52,7 @@ async function preparar(t) {
 }
 
 test('Vigencia manual en control de ensayo', {
-    skip: !process.env.POSTGRES_TEST_URL && 'Requiere PostgreSQL temporal por socket privado'
+    skip: !mantenimiento && 'Requiere PostgreSQL temporal por socket privado'
 }, async t => {
     const { a, b, pool } = await preparar(t);
     const permisos = new Set(['vigencia.leer', 'vigencia.gestionar']);

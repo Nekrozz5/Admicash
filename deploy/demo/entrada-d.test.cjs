@@ -57,7 +57,7 @@ test('entrada compartida con el panel cerrado y la demo independiente', async t 
         .replaceAll('listen 127.0.0.1:3000', 'listen unix:' + socket)
         .replaceAll(/listen \[::1\]:3000[^;]*;/g, '')
         .replaceAll('127.0.0.1:3001', '127.0.0.1:' + web.address().port)
-        .replaceAll('demo.cajas.internal:3200', '127.0.0.1:' + demo.address().port);
+        .replaceAll('demo.cajas.internal:3200 resolve', '127.0.0.1:' + demo.address().port);
     writeFileSync(dir + '/nginx.conf', config);
     const args = ['-p', dir, '-c', dir + '/nginx.conf', '-e', 'stderr'];
     execFileSync('nginx', [...args, '-t']);

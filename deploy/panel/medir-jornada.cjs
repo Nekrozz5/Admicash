@@ -2,7 +2,7 @@
 
 const { spawnSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
-const { lstatSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } = require('node:fs');
+const { closeSync, constants, fstatSync, openSync, lstatSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { setTimeout: esperar } = require('node:timers/promises');
 const { evaluarJornada, medir } = require('./recuperabilidad.cjs');
@@ -27,6 +27,25 @@ function consultar(ejecutar = spawnSync) {
     return null;
 }
 
+function leerPrivado(ruta, maximo, mensaje, opcional = false) {
+    let fd;
+    try {
+        fd = openSync(ruta, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    } catch (error) {
+        if (opcional && error.code === 'ENOENT') return null;
+        throw error;
+    }
+    try {
+        const info = fstatSync(fd);
+        if (!info.isFile() || info.uid !== process.getuid() || (info.mode & 0o077) || info.size > maximo) {
+            throw new Error(mensaje);
+        }
+        return readFileSync(fd, 'utf8');
+    } finally {
+        closeSync(fd);
+    }
+}
+
 function directorio(raiz) {
     const dir = join(raiz, 'd08-jornadas');
     mkdirSync(raiz, { recursive: true, mode: 0o700 });
@@ -42,13 +61,10 @@ function directorio(raiz) {
 function abrir(raiz, dia) {
     const dir = directorio(raiz);
     const ruta = join(dir, dia + '.json');
-    const previo = lstatSync(ruta, { throwIfNoEntry: false });
+    const previo = leerPrivado(ruta, 131072, 'Archivo de jornada inseguro.', true);
     let registros = [];
-    if (previo) {
-        if (!previo.isFile() || previo.uid !== process.getuid() || (previo.mode & 0o077) || previo.size > 131072) {
-            throw new Error('Archivo de jornada inseguro.');
-        }
-        const datos = JSON.parse(readFileSync(ruta, 'utf8'));
+    if (previo !== null) {
+        const datos = JSON.parse(previo);
         if (datos.dia !== dia || !Array.isArray(datos.registros) || Object.keys(datos).length !== 2) {
             throw new Error('Registro de otra jornada.');
         }
@@ -107,9 +123,7 @@ function seleccionar(dir, dia, modo) {
         writeFileSync(ruta, modo, { mode: 0o600, flag: 'wx', flush: true });
     } catch (error) {
         if (error.code !== 'EEXIST') throw error;
-        const archivo = lstatSync(ruta);
-        if (!archivo.isFile() || archivo.size > 16 || archivo.uid !== process.getuid() ||
-            (archivo.mode & 0o077) || readFileSync(ruta, 'utf8') !== modo) {
+        if (leerPrivado(ruta, 16, 'Jornada reservada por otro método.') !== modo) {
             throw new Error('Jornada reservada por otro método.');
         }
     }
@@ -152,11 +166,7 @@ function conector(modo, dia, entrada, { raiz = 'scratch', ahora = Date.now, leer
         if (!['--registrar', 'registrarLocal'].includes(modo) ||
             ultimoRegistro?.indice !== indice || ultimoRegistro.muestra !== null ||
             entrada?.indice !== indice) throw new Error('Sin reserva pendiente.');
-        const archivo = lstatSync(ruta);
-        if (!archivo.isFile() || archivo.size > 128 || archivo.uid !== process.getuid() || (archivo.mode & 0o077)) {
-            throw new Error('Reserva insegura.');
-        }
-        const reserva = JSON.parse(readFileSync(ruta, 'utf8'));
+        const reserva = JSON.parse(leerPrivado(ruta, 128, 'Reserva insegura.'));
         if (reserva.indice !== indice || !Number.isSafeInteger(reserva.instante) ||
             reserva.instante < inicio + indice * paso) throw new Error('Reserva incorrecta.');
         let muestra;

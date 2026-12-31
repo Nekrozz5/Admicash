@@ -1,7 +1,8 @@
 'use strict';
 
 const { createHash } = require('node:crypto');
-const { lstat, open, readFile, rename, unlink, writeFile } = require('node:fs/promises');
+const { constants } = require('node:fs');
+const { lstat, open, rename, unlink, writeFile } = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
 const { join } = require('node:path');
 const { estructuraYSecuencias } = require('../recovery-snapshot');
@@ -13,9 +14,14 @@ const renovacionMs = 89 * 86_400_000;
 
 async function leerMarca(archivo) {
     try {
-        const datos = await lstat(archivo);
-        if (!datos.isFile() || datos.size > 512 || (datos.mode & 0o077) !== 0) return null;
-        return JSON.parse(await readFile(archivo, 'utf8'));
+        const descriptor = await open(archivo, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        try {
+            const datos = await descriptor.stat();
+            if (!datos.isFile() || datos.size > 512 || (datos.mode & 0o077) !== 0) return null;
+            return JSON.parse(await descriptor.readFile('utf8'));
+        } finally {
+            await descriptor.close();
+        }
     } catch {
         // Una marca ausente o ilegible obliga a crear una copia.
         return null;

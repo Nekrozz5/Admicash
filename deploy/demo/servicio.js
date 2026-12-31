@@ -5,6 +5,12 @@ const { randomUUID } = require('node:crypto');
 const { preparar, iniciar, cabeceras } = require('./instancias');
 
 const visitas = new Map();
+// Tras crear la visita solo se permiten destinos internos conocidos.
+const destinos = [
+    '/', '/caja', '/caja/pos', '/caja/movimientos', '/admin', '/admin/arqueos', '/admin/catalogo',
+    '/admin/configuracion', '/admin/exportacion', '/admin/insumos', '/admin/inteligencia',
+    '/admin/resumen', '/admin/soporte', '/admin/sucursales', '/admin/usuarios'
+];
 const separada = process.env.MODO_DEMO === 'separada';
 const cupos = new Set(separada ? [1] : [1, 2, 3]);
 const socket = '/entrada/demo.sock';
@@ -68,7 +74,8 @@ async function atender(req, res) {
         nueva.fin.then(() => finalizar(codigo));
         res.setHeader('Set-Cookie', [nombre + '=' + codigo + atributos, nueva.cookie]);
         res.setHeader('Clear-Site-Data', '"storage"');
-        return res.writeHead(303, { Location: req.url }).end();
+        const destino = destinos.find(pagina => pagina === ruta) ?? '/';
+        return res.writeHead(303, { Location: destino }).end();
     }
     visita.ultima = Date.now();
     // El origen recibido se comprueba antes de adaptar Host y Origin al nombre privado de Next.

@@ -17,7 +17,7 @@ async function verificar() {
             res.writeHead(salida.statusCode, salida.headers);
             salida.pipe(res);
         });
-        solicitud.on('error', error => { console.log(error.code); res.writeHead(502).end(); });
+        solicitud.on('error', () => { console.error('Demo no disponible.'); res.writeHead(502).end(); });
         req.pipe(solicitud);
     });
     if (enlace.startsWith('http:')) await new Promise(resolve => local.listen(4173, '127.0.0.1', resolve));

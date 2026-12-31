@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { panel, inscribirTitular, ingresarPlataforma, credenciales, confirmarInscripcion } = require('./helpers/plataforma');
+const { panel, retirarTitularDePrueba, inscribirTitular, ingresarPlataforma, credenciales, confirmarInscripcion } = require('./helpers/plataforma');
 const { apiNavegador } = require('./helpers/ciclo-comercial');
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
@@ -9,7 +9,18 @@ const ruta = panel + '/plataforma';
 const enlace = (page, name) => page.getByRole('link', { name, exact: true });
 const boton = (page, name) => page.getByRole('button', { name, exact: true });
 const ingreso = page => page.getByRole('heading', { name: 'Ingreso privado' });
-const marca = 'segunda-cafeteria';
+const marca = 'Tres Aromas';
+
+async function actualizarDirectorio(page) {
+    const [respuesta] = await Promise.all([
+        page.waitForResponse(r => r.request().method() === 'POST' && r.request().headers()['next-action']
+            && r.url() === page.url()),
+        boton(page, 'Actualizar negocios').click()
+    ]);
+    expect(respuesta.ok()).toBe(true);
+    await expect(page.getByRole('region', { name: marca })).toBeVisible();
+    return respuesta.request();
+}
 
 async function repetir(request, accion, origin, cookie, destino = panel) {
     const headers = accion.headers();
@@ -37,7 +48,11 @@ async function accionDenegada(res) {
     expect(texto.includes(marca)).toBe(false);
 }
 
-test('15.04 · titular, directorio, ficha, auditoría, revocación y recuperación', async ({ page, context, request }) => {
+test.afterEach(async () => {
+    await retirarTitularDePrueba();
+});
+
+test('15.04 · titular, directorio del piloto, vistas retiradas, revocación y recuperación', async ({ page, context, request }) => {
     test.setTimeout(210000);
     const prohibidas = [];
     let sondeos = 0;
@@ -55,30 +70,13 @@ test('15.04 · titular, directorio, ficha, auditoría, revocación y recuperaci�
     const titular = await inscribirTitular(page);
     await expect(ingreso(page)).toBeVisible();
     await ingresarPlataforma(page, titular);
-    // La navegación entre filtros puede conservar temporalmente la vista anterior oculta.
     const vista = page.getByRole('main');
-    const total = Object.keys(JSON.parse(process.env.TENANT_DATABASE_URLS_JSON)).length;
-    await expect(vista.locator('dd').first()).toHaveText(String(total));
-    await enlace(page, 'Negocios').focus();
-    await page.keyboard.press('Enter');
-    await expect(vista.getByText('Página 1')).toBeVisible();
-    await boton(page, 'Siguiente').click();
-    await expect(vista.getByText('Página 2')).toBeVisible();
-    await expect(vista.locator('dd').first()).toHaveText(String(total));
-    await boton(page, 'Anterior').click();
-    await expect(vista.getByText('Página 1')).toBeVisible();
-    await vista.getByLabel('Estado').selectOption('suspendido');
-    await boton(page, 'Filtrar').click();
-    await expect(vista.getByText('Sin negocios para estos filtros.')).toBeVisible();
-    await vista.getByLabel('Estado').selectOption('activo');
-    await vista.getByLabel('Buscar negocio').fill('cafeteria');
-    await boton(page, 'Filtrar').click();
-    await expect(vista.locator('dd').first()).toHaveText('2');
-    const consulta = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('vista=ficha'));
-    await enlace(page, 'Ver ficha de ' + marca).click();
-    await expect(page.getByRole('heading', { name: marca })).toBeVisible();
+    await expect(vista.getByRole('region', { name: 'Cafetería', exact: true })).toBeVisible();
+    await expect(vista.getByRole('region', { name: marca })).toBeVisible();
+    await expect(vista.getByText('No tienes permiso para consultar la vigencia.')).toBeVisible();
+    await expect(vista.getByRole('navigation').getByRole('link')).toHaveText(['Negocios', 'Seguridad']);
     const profunda = page.url();
-    const accion = (await consulta).request();
+    const accion = await actualizarDirectorio(page);
     const cookie = await accion.headerValue('cookie');
     const sesion = (await context.cookies(panel)).find(c => c.name === 'prueba_admicash_panel');
     expect(sesion?.httpOnly).toBe(true);
@@ -96,18 +94,17 @@ test('15.04 · titular, directorio, ficha, auditoría, revocación y recuperaci�
     expect(cruzada.status()).toBe(403);
     await sinDatos(cruzada);
     expect((await repetir(request, accion, comercio, cookie, comercio)).status()).toBe(404);
-    await enlace(page, 'Ver auditoría del negocio').click();
-    await expect(vista.getByText('negocios.leer', { exact: true }).first()).toBeVisible();
-    await vista.locator('summary').first().click();
-    await expect(vista.locator('details[open]').getByText(new URL(profunda).searchParams.get('id'), { exact: true })).toBeVisible();
-    await vista.getByLabel('Destino (UUID)').fill('invalido');
-    await boton(page, 'Filtrar').click();
-    await expect(vista.getByRole('alert')).toContainText('Parámetros');
-    await boton(page, 'Reintentar').click();
-    await expect(vista.getByRole('alert')).toBeVisible();
-    await enlace(page, 'Limpiar').click();
-    await boton(page, 'Siguiente').click();
-    await expect(vista.getByText('Página 2')).toBeVisible();
+    // La sesión es válida. La exclusión se comprueba también por URL directa.
+    for (const consulta of [
+        'vista=resumen', 'vista=auditoria', 'vista=alta', 'vista=soporte', 'vista=ficha',
+        'vista=planes', 'vista=cupos', 'vista=suscripciones', 'vista=cobros', 'vista=cobros-negocio',
+        'vista=prueba', 'vista=negocios&id=' + process.env.POS_E2E_TENANT_ID
+    ]) {
+        const respuesta = await context.request.get(ruta + '?' + consulta, { maxRedirects: 0 });
+        expect(respuesta.status(), consulta).toBe(404);
+        expect(respuesta.headers()['x-e2e-operativa']).toBeUndefined();
+        await sinDatos(respuesta);
+    }
 
     const otra = await context.newPage();
     await otra.goto(profunda);
@@ -143,16 +140,11 @@ test('15.04 · titular, directorio, ficha, auditoría, revocación y recuperaci�
     await boton(page, 'Reemplazar el factor').click();
     await confirmarInscripcion(page, titular);
     await expect(ingreso(page)).toBeVisible();
-    const nuevaFicha = page.waitForResponse(r => r.request().method() === 'POST'
-        && r.url() === profunda && r.request().postData()?.includes('tenantId'));
     await ingresarPlataforma(page, titular);
-    await expect(page.getByRole('heading', { name: marca })).toBeVisible();
-    const lectura = (await nuevaFicha).request();
+    const lectura = await actualizarDirectorio(page);
     const nuevaCookie = await lectura.headerValue('cookie');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await enlace(page, 'Ver auditoría del negocio').click();
-    await expect(vista.getByText('negocios.leer', { exact: true }).first()).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await enlace(page, 'Seguridad').click();
     await boton(page, 'Salir').click();
     await expect(ingreso(page)).toBeVisible();
     await accionDenegada(await repetir(request, lectura, panel, nuevaCookie));
@@ -163,7 +155,7 @@ test('15.04 · titular, directorio, ficha, auditoría, revocación y recuperaci�
     expect(sondeos).toBeGreaterThan(0);
     expect(prohibidas).toEqual([]);
 
-    for (const slug of ['cafeteria', marca]) {
+    for (const slug of ['cafeteria', 'segunda-cafeteria']) {
         const host = 'http://' + slug + '.localhost:' + puerto;
         await page.goto(host + '/caja');
         const login = await apiNavegador(page, '/api/auth', {
@@ -173,7 +165,7 @@ test('15.04 · titular, directorio, ficha, auditoría, revocación y recuperaci�
         expect(login.status).toBe(200);
         const caja = await apiNavegador(page, '/api/caja');
         expect(caja.status).toBe(200);
-        expect(caja.datos.configuracionNegocio.nombre_negocio).toBe(slug === marca ? 'Segundo negocio de prueba' : 'Cafetería de prueba');
+        expect(caja.datos.configuracionNegocio.nombre_negocio).toBe(slug === 'segunda-cafeteria' ? 'Segundo negocio de prueba' : 'Cafetería de prueba');
         const local = (await context.cookies(host)).find(c => c.name === 'pos_session');
         await accionDenegada(await repetir(request, accion, panel, 'pos_session=' + local.value));
         await context.addCookies([{ name: local.name, value: local.value, url: panel }]);

@@ -1,5 +1,7 @@
 # Pruebas manuales del POS
 
+Los recorridos de Chromium con sufijo `.historico.js` documentan el panel anterior y quedan fuera del piloto. [La prueba del titular](../../tests/e2e/plataforma.spec.js) comprueba que esas vistas devuelvan 404 con una sesión válida.
+
 Ejecuta los casos con datos sintéticos en un negocio y bases de prueba. Para
 comparar datos persistidos usa consultas de lectura en la base del negocio.
 Cada fila describe una comprobación por realizar. Registra ID de la regla,
@@ -491,7 +493,7 @@ Usar exclusivamente un control desechable, dos comercios sintéticos con el mism
 <a id="m48"></a>
 ### M48 · Planes preliminares y continuidad del negocio
 
-Usa un control desechable con migración de planes v2, dos negocios sintéticos y un titular con `sesion`, `negocios.leer`, `planes.leer`, `planes.versionar` y `planes.asignar`. Abre un turno con fondo de Bs 100 y cobra Bs 25 en efectivo en el primero. El [recorrido automatizado](../../tests/e2e/planes.spec.js) prepara el laboratorio con `npm run test:e2e -- planes.spec.js`.
+Usa un control desechable con migración de planes v2, dos negocios sintéticos y un titular con `sesion`, `negocios.leer`, `planes.leer`, `planes.versionar` y `planes.asignar`. Abre un turno con fondo de Bs 100 y cobra Bs 25 en efectivo en el primero. El [recorrido automatizado](../../tests/e2e/planes.historico.js) prepara el laboratorio con `npm run test:e2e -- planes.spec.js`.
 
 | Acciones | Resultado esperado |
 | --- | --- |
@@ -503,7 +505,7 @@ Usa un control desechable con migración de planes v2, dos negocios sintéticos 
 <a id="m49"></a>
 ### M49 · Vigencia comercial y recuperación de una venta
 
-Usa un control temporal con plataforma v3 y dos negocios de ensayo. El titular necesita `sesion`, `negocios.leer`, `suscripciones.leer` y `suscripciones.gestionar`. El [recorrido de Chromium](../../tests/e2e/suscripciones.spec.js) se ejecuta con `npm run test:e2e -- suscripciones.spec.js`. Los cortes con reloj fijo se comprueban en [PostgreSQL](../../tests/integration/postgres-suscripciones.test.js).
+Usa un control temporal con plataforma v3 y dos negocios de ensayo. El titular necesita `sesion`, `negocios.leer`, `suscripciones.leer` y `suscripciones.gestionar`. El [recorrido de Chromium](../../tests/e2e/suscripciones.historico.js) se ejecuta con `npm run test:e2e -- suscripciones.spec.js`. Los cortes con reloj fijo se comprueban en [PostgreSQL](../../tests/integration/postgres-suscripciones.test.js).
 
 | Acciones | Resultado esperado |
 | --- | --- |
@@ -515,7 +517,7 @@ Usa un control temporal con plataforma v3 y dos negocios de ensayo. El titular n
 <a id="m50"></a>
 ### M50 · Prueba gratuita y conversión
 
-Usa un control temporal con plataforma v3 y la extensión de pruebas, dos negocios sintéticos y los permisos de M49. El titular debe poder consultar el plan asignado para revisar la conversión. El [recorrido de Chromium](../../tests/e2e/prueba.spec.js) se ejecuta con `npm run test:e2e -- prueba.spec.js`. Los cortes exactos y la competencia se comprueban con [PostgreSQL](../../tests/integration/postgres-prueba.test.js).
+Usa un control temporal con plataforma v3 y la extensión de pruebas, dos negocios sintéticos y los permisos de M49. El titular debe poder consultar el plan asignado para revisar la conversión. El [recorrido de Chromium](../../tests/e2e/prueba.historico.js) se ejecuta con `npm run test:e2e -- prueba.spec.js`. Los cortes exactos y la competencia se comprueban con [PostgreSQL](../../tests/integration/postgres-prueba.test.js).
 
 | Acciones | Resultado esperado |
 | --- | --- |
@@ -529,7 +531,7 @@ Resumen con la ficha de pruebas. Durante la vigencia deben mostrar «En prueba»
 el corte a las 00:00 de La Paz y los días restantes. Al vencer deben indicar
 el alta ordinaria, con solicitud reservada al propietario del negocio y sin
 gracia de pago. La prueba vencida conserva el turno abierto. Contrasta los
-[avisos de pago en Chromium](../../tests/e2e/suscripciones.spec.js#L139) y el
+[avisos de pago en Chromium](../../tests/e2e/suscripciones.historico.js#L139) y el
 [corte con reloj controlado](../../tests/unit/presentacion-suscripciones.test.js).
 Los casos focalizados de ambos archivos de navegador pasaron en laboratorio.
 Usa controles desechables del fixture para separar los inventarios de M49
@@ -542,7 +544,7 @@ Usa dos negocios sintéticos con los mismos IDs locales y bases operativas v30,
 como en el ensayo vigente. El mínimo histórico de cupos es operativa v28 y
 catálogo de plataforma v2. El laboratorio puede usar control v3. El titular
 necesita los permisos de consulta y asignación de M48. Ejecuta
-[el recorrido de Chromium](../../tests/e2e/cupos.spec.js) con
+[el recorrido de Chromium](../../tests/e2e/cupos.historico.js) con
 `npm run test:e2e -- cupos.spec.js` y contrasta [las carreras del servidor](../../tests/integration/postgres-cupos.test.js)
 con `npm run test:postgres`. Evita capturas de credenciales o códigos.
 
@@ -573,7 +575,7 @@ Si una recarga interrumpe la confirmación, busca la referencia en el historial 
 <a id="m53"></a>
 ### M53 · Alta de negocio y recuperación
 
-En un clúster desechable con los permisos de [alta de negocios](../REGLAS_NEGOCIO.md#alta-de-negocios-en-laboratorio), ejecuta `npm run test:e2e -- alta.spec.js`. El [recorrido de Chromium](../../tests/e2e/alta.spec.js) prepara el control v3, la extensión de altas y una base vacía del mismo lote. Usa el procesador de laboratorio y dobles de recursos externos. Para contrastar pago, prueba, permisos y aislamiento ejecuta `npm run test:postgres`.
+En un clúster desechable con los permisos de [alta de negocios](../REGLAS_NEGOCIO.md#alta-de-negocios-en-laboratorio), ejecuta `npm run test:e2e -- alta.spec.js`. El [recorrido de Chromium](../../tests/e2e/alta.historico.js) prepara el control v3, la extensión de altas y una base vacía del mismo lote. Usa el procesador de laboratorio y dobles de recursos externos. Para contrastar pago, prueba, permisos y aislamiento ejecuta `npm run test:postgres`.
 
 | Pasos en el panel a 360 px | Resultado esperado para PANEL-003 |
 | --- | --- |

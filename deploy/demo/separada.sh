@@ -21,7 +21,7 @@ ensayar_separada() (
   contenedor="ensayo-ecs-$$"
   trap 'docker rm -fv "$contenedor-entrada" "$contenedor-web" "$contenedor" >/dev/null 2>&1 || true; rm -rf -- "$entrada"' EXIT
   mkdir -m 777 "$entrada/socket"
-  sed -e 's/demo.cajas.internal:3200/127.0.0.1:3200/' -e '/listen 127.0.0.1:3000/a\        listen unix:/entrada/demo.sock;' deploy/demo/entrada.conf > "$entrada/nginx.conf"
+  sed -e 's/demo\.cajas\.internal:3200 resolve/127.0.0.1:3200/' -e '/listen 127.0.0.1:3000/a\        listen unix:/entrada/demo.sock;' deploy/demo/entrada.conf > "$entrada/nginx.conf"
   docker run -d --name "$contenedor" --init --network none --cap-drop ALL --memory 512m --memory-swap 512m --cpus 0.25 \
     -e MODO_DEMO=separada "programa-cajas:$DEMO_ECS_TAG"
   # El servidor de prueba devuelve el Host. No recibe datos ni secretos de los negocios.

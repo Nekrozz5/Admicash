@@ -19,10 +19,28 @@ RUN --mount=type=cache,target=/app/.next/cache npm run build
 # Usar la misma versión de Alpine y musl que las dependencias nativas.
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS alpine
 
-# Conservar los parches y la configuración de Alpine al desactivar solo wget.
-FROM alpine AS busybox-build
+# Una misma revisión de las recetas y sumas de Alpine para las dos compilaciones.
+FROM alpine AS ports
 ADD --checksum=sha256:d8cef8fcaf10ce4c3f1138b020a4bd9de9ef8dc8adcefceff1f98f9edda28e65 \
     https://codeload.github.com/alpinelinux/aports/tar.gz/6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c /tmp/aports.tar.gz
+
+# CVE-2026-120664. Conservar opciones y parches de la receta de Alpine.
+FROM ports AS openssl-build
+ADD --checksum=sha256:2c2a48ed62307c0bddde95ee08f51b8becbd80cf54f42a602cc11a90a202bc7c \
+    https://github.com/openssl/openssl/commit/7b8b76968ed09e0d9b9e4a920f269c4b639953f9.patch /tmp/openssl.patch
+WORKDIR /ports/main/openssl
+RUN apk add --no-cache alpine-sdk linux-headers perl patch \
+    && tar -xzf /tmp/aports.tar.gz --strip-components=3 -C . \
+        aports-6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c/main/openssl \
+    && abuild -F fetch verify unpack prepare \
+    && patch --batch --forward --fuzz=0 -d src/openssl-3.5.10 -p1 < /tmp/openssl.patch \
+    && JOBS=4 MAKEFLAGS=-j4 abuild -F build \
+    && mkdir -p /corregido/usr/lib \
+    && cp src/openssl-3.5.10/libcrypto.so.3 src/openssl-3.5.10/libssl.so.3 /corregido/usr/lib/ \
+    && strip --strip-unneeded /corregido/usr/lib/*.so.3 \
+    && cd /corregido && sha256sum usr/lib/*.so.3 > openssl-7b8b769.sha256
+
+FROM ports AS busybox-build
 WORKDIR /ports/main/busybox
 RUN apk add --no-cache alpine-sdk linux-headers openssl-dev perl utmps-dev utmps-static \
     && tar -xzf /tmp/aports.tar.gz --strip-components=3 -C . \
@@ -38,10 +56,14 @@ RUN apk add --no-cache alpine-sdk linux-headers openssl-dev perl utmps-dev utmps
 FROM alpine AS runtime-os
 RUN apk upgrade --no-cache \
     && apk add --no-cache 'busybox=1.37.0-r35' ca-certificates libstdc++ postgresql16-client tzdata utmps-libs \
+    && apk info -e 'libcrypto3=3.5.10-r0' && apk info -e 'libssl3=3.5.10-r0' \
     && addgroup -g 1000 node \
     && adduser -D -u 1000 -G node node
+COPY --from=openssl-build /corregido/ /
 COPY --from=busybox-build /tmp/busybox /bin/busybox
-RUN rm -f /usr/bin/wget \
+RUN sha256sum -c /openssl-7b8b769.sha256 \
+    && test "$(busybox httpd --help 2>&1 || true)" = "httpd: applet not found" \
+    && rm -f /usr/bin/wget \
     && busybox --list-path > /etc/busybox-paths.d/busybox
 
 # Copiar el sistema final sin publicar las capas que contenían el wget original.

@@ -17,7 +17,7 @@ ENV NEXT_STANDALONE=false
 RUN --mount=type=cache,target=/app/.next/cache npm run build
 
 # Usar la misma versión de Alpine y musl que las dependencias nativas.
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS alpine
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS alpine
 
 # Una misma revisión de las recetas y sumas de Alpine para las dos compilaciones.
 FROM alpine AS ports

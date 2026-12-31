@@ -6,7 +6,8 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Button } from '@/components/ui/button';
-import { Store, KeyRound, ArrowRight, User, MonitorSmartphone } from 'lucide-react';
+import Acceso from '@/components/Acceso';
+import { KeyRound, ArrowRight, User, MonitorSmartphone } from 'lucide-react';
 import { crearPruebaDispositivo, emparejarTerminal } from '../_lib/dispositivo-pos';
 import { useCaja } from '../_context/CajaContext';
 
@@ -27,8 +28,7 @@ export default function LoginCaja({
     const [emparejando, setEmparejando] = useState(false);
     const [mensajeDispositivo, setMensajeDispositivo] = useState('');
 
-    let estaOffline = false;
-    try { const ctx = useCaja(); estaOffline = ctx?.estaOffline ?? false; } catch (_) {}
+    const { estaOffline, configuracionNegocio, error } = useCaja();
 
     async function handleLogin(e) {
         e.preventDefault();
@@ -95,19 +95,17 @@ export default function LoginCaja({
     }
 
     return (
-        <div className="min-h-[80vh] flex items-center justify-center p-4">
-            <Card className="w-full max-w-md shadow-lg border-slate-200">
-                <CardHeader className="text-center pb-4">
-                    <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-50 text-sky-600 ring-8 ring-sky-50/50 shadow-inner">
-                        <Store className="h-7 w-7" />
-                    </div>
-                    <CardTitle className="text-2xl font-bold tracking-tight text-slate-900">Iniciar Sesión en Caja</CardTitle>
-                    <CardDescription className="text-slate-500 text-sm">
-                        Identifícate con tu PIN o contraseña para registrar tus operaciones y ventas.
+        <Acceso negocio={configuracionNegocio?.nombre_negocio}>
+            <Card className="panel-acceso w-full max-w-md">
+                <CardHeader className="px-6 pb-6 pt-8 sm:px-8">
+                    <CardTitle role="heading" aria-level={1} className="text-2xl font-semibold tracking-tight">Iniciar Sesión en Caja</CardTitle>
+                    <CardDescription className="text-slate-600">
+                        Ingresa con tu usuario y PIN o contraseña.
                     </CardDescription>
                 </CardHeader>
 
-                <CardContent>
+                <CardContent className="sm:px-8">
+                    {error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
                     <form onSubmit={handleLogin} className="space-y-4">
                         {!modoLoginManualCaja ? (
                             <div className="space-y-1.5">
@@ -187,7 +185,7 @@ export default function LoginCaja({
                                     setLoginNombreManualCaja('');
                                     setLoginPin('');
                                 }}
-                                className="text-xs font-medium text-slate-500 hover:text-primary transition-colors underline underline-offset-4"
+                                className="min-h-11 text-sm font-medium text-primary hover:underline"
                             >
                                 {modoLoginManualCaja
                                     ? 'Volver a lista de usuarios'
@@ -202,7 +200,7 @@ export default function LoginCaja({
                                     setMostrarEmparejamiento(!mostrarEmparejamiento);
                                     setMensajeDispositivo('');
                                 }}
-                                className="mx-auto flex items-center gap-1.5 text-xs font-medium text-sky-700 hover:text-sky-900 transition-colors"
+                                className="mx-auto flex min-h-11 items-center gap-2 text-sm font-medium text-slate-600 hover:text-primary"
                             >
                                 <MonitorSmartphone className="h-4 w-4" />
                                 <span>Emparejar terminal</span>
@@ -244,19 +242,12 @@ export default function LoginCaja({
                     </form>
                 </CardContent>
 
-                <CardFooter className="flex gap-2 pt-3 border-t border-slate-100 bg-slate-50/50 rounded-b-lg">
-                    <Button variant="outline" asChild className="flex-1 text-xs font-medium text-slate-600 border-slate-200">
-                        <Link href="/">
-                            Inicio
-                        </Link>
-                    </Button>
-                    <Button variant="outline" asChild className="flex-1 text-xs font-medium text-slate-600 border-slate-200">
-                        <Link href="/admin">
-                            Panel Admin
-                        </Link>
-                    </Button>
+                <CardFooter className="justify-center border-t border-slate-100 py-2">
+                    <Link href="/admin" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline">
+                        Ir a Administración <ArrowRight className="size-4" />
+                    </Link>
                 </CardFooter>
             </Card>
-        </div>
+        </Acceso>
     );
 }

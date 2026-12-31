@@ -157,6 +157,11 @@ test('AT · fórmula, faltante, lote recuperado, Kardex y bebida con jarabe a 36
   await expect(abrir).toBeFocused();
 
   await admin.getByRole('button', { name: /Desplegar Kardex/ }).click();
+  const movimientosLote = admin.locator('#contenido-kardex tbody tr').filter({ hasText: `Ver lote #${entrada}` });
+  await expect(movimientosLote).toHaveCount(3);
+  for (const fila of await movimientosLote.all()) {
+    await fila.getByRole('button', { name: /Ver detalles de movimiento/ }).click();
+  }
   const enlaces = admin.getByRole('button', { name: `Ver lote #${entrada}`, exact: true });
   await expect(enlaces).toHaveCount(3);
   for (const [nombre, cantidad] of [['Azúcar', '-500 gramos'], ['Agua', '-750 mililitros'], ['Jarabe', '+800 mililitros']]) {

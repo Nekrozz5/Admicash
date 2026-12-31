@@ -138,15 +138,15 @@ export default function TabExportacion({
     const est = datos?.estadisticas;
 
     return (
-        <div className="flex flex-col gap-6 max-w-5xl">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 sm:gap-4">
             {/* Encabezado de la Sección */}
-            <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
+            <section className="bg-white p-3 sm:p-5 rounded-xl border border-slate-200 shadow-sm">
                 <h2 className="text-xl font-bold text-slate-900 m-0 mb-1.5 flex items-center gap-2">
                     <Download className="w-5 h-5 text-slate-700" />
                     <span>Centro de Exportación de Reportes</span>
                 </h2>
                 <p className="text-slate-600 text-sm m-0">
-                    Filtra el <strong>Excel general</strong> y el <strong>CSV contable</strong> por fechas, operador y estación. El PDF de auditoría corresponde a un turno. El RCV Compras y el paquete mensual se descargan por separado.
+                    Filtra el Excel y el CSV por fecha, operador y estación. Para el PDF, elige un turno.
                 </p>
             </section>
 
@@ -154,11 +154,10 @@ export default function TabExportacion({
             <section className="flex flex-wrap items-center gap-4 rounded-lg border border-slate-200 bg-white p-4">
                 <MargenObjetivo />
                 <p className="min-w-0 flex-1 basis-64 text-sm text-slate-600">
-                    Este margen se comparte con el simulador y calcula los precios sugeridos en ambos Excel.
-                    Los archivos usan las ventas reales del mes, aunque pruebes otro volumen en el simulador.
+                    Ambos Excel calculan los precios sugeridos con el margen del simulador y las ventas reales del mes.
                 </p>
             </section>
-            <section className="bg-slate-50 p-5 rounded-lg border border-slate-200 shadow-sm">
+            <section className="bg-slate-50 p-3 sm:p-5 rounded-xl border border-slate-200 shadow-sm">
                 <div className="flex justify-between items-center mb-3.5 flex-wrap gap-2">
                     <h3 className="m-0 text-sm font-bold text-slate-900 flex items-center gap-1.5">
                         <Calendar className="w-4 h-4 text-slate-600" />
@@ -182,7 +181,7 @@ export default function TabExportacion({
                         </Button>
                     )}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
                         <label className="block text-xs text-slate-600 font-bold mb-1">
                             Fecha Desde:
@@ -255,11 +254,11 @@ export default function TabExportacion({
             </section>
 
             {/* Las 3 Opciones de Formato */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 gap-3 items-start lg:grid-cols-3 lg:gap-4">
                 {/* Formato 1: Excel Contable (.xlsx) */}
-                <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between border-t-4 border-t-emerald-600 gap-4">
+                <section className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:p-5">
                     <div>
-                        <div className="flex justify-between items-center mb-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                             <h3 className="m-0 text-emerald-800 font-bold text-lg flex items-center gap-2">
                                 <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
                                 <span>Excel Contable (.xlsx)</span>
@@ -269,22 +268,25 @@ export default function TabExportacion({
                             </Badge>
                         </div>
                         <p className="text-slate-600 text-xs leading-relaxed">
-                            El Excel general reúne los siguientes datos del negocio.
+                            Ventas, inventario y resultados del negocio.
                         </p>
-                        <ul className="text-slate-500 text-xs pl-4 my-2 leading-relaxed list-disc">
-                            <li>Movimientos y arqueos de caja auditados.</li>
-                            <li>Detalle Ventas (CMV) con prorrateo exacto de descuentos.</li>
-                            <li>Rentabilidad neta por producto y compras/mermas.</li>
-                            <li>Inventario valorizado y Kardex cronológico de insumos.</li>
-                            <li>Historial de anulaciones y resumen contable.</li>
-                            <li>Pendientes Fiscales con los campos por completar.</li>
-                            <li>Con servicios activos se añaden Servicios y Costos por producto. En meses parciales o al filtrar por operador o estación, los servicios se muestran solo como referencia.</li>
-                        </ul>
+                        <details className="mt-1 text-sm">
+                            <summary className="cursor-pointer py-2 font-medium text-primary">Qué incluye el Excel</summary>
+                            <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
+                                <li>Movimientos y arqueos de caja auditados.</li>
+                                <li>Detalle Ventas (CMV) con prorrateo exacto de descuentos.</li>
+                                <li>Rentabilidad neta por producto y compras/mermas.</li>
+                                <li>Inventario valorizado y Kardex cronológico de insumos.</li>
+                                <li>Historial de anulaciones y resumen contable.</li>
+                                <li>Pendientes Fiscales con los campos por completar.</li>
+                                <li>Con servicios activos se añaden Servicios y Costos por producto. En meses parciales o al filtrar por operador o estación, los servicios se muestran solo como referencia.</li>
+                            </ul>
+                        </details>
                     </div>
                     <a
                         aria-disabled={margen === null}
                         href={urlReporte('xlsx')}
-                        className="w-full text-center py-2.5 px-4 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow transition-colors flex items-center justify-center gap-2"
+                        className="h-auto min-h-11 w-full max-w-full whitespace-normal text-center py-2.5 px-4 rounded-xl bg-primary hover:bg-teal-800 text-white font-semibold text-sm shadow transition-colors flex items-center justify-center gap-2"
                     >
                         <FileSpreadsheet className="w-4 h-4" />
                         <span>Descargar Excel Contable (.xlsx)</span>
@@ -292,9 +294,9 @@ export default function TabExportacion({
                 </section>
 
                 {/* Formato 2: PDF de Auditoría de Turno */}
-                <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between border-t-4 border-t-red-600 gap-4">
+                <section className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:p-5">
                     <div>
-                        <div className="flex justify-between items-center mb-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                             <h3 className="m-0 text-red-800 font-bold text-lg flex items-center gap-2">
                                 <FileText className="w-5 h-5 text-red-600" />
                                 <span>PDF de Auditoría de Turno</span>
@@ -304,19 +306,23 @@ export default function TabExportacion({
                             </Badge>
                         </div>
                         <p className="text-slate-600 text-xs leading-relaxed">
-                            Reporte imprimible de cierre y auditoría de turno con liquidación tributaria:
+                            Cierre del turno y liquidación tributaria.
                         </p>
-                        <ul className="text-slate-500 text-xs pl-4 my-2 leading-relaxed list-disc">
-                            <li>Resumen ejecutivo y liquidación fiscal (IVA / IT).</li>
-                            <li>Conciliación separada de efectivo vs. QR y arqueo ciego.</li>
-                            <li>Ventas netas de descuentos y rentabilidad por producto.</li>
-                            <li>Bitácora de movimientos y ventas anuladas.</li>
-                        </ul>
-                        <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 my-2">
-                            <label className="block text-xs text-slate-600 font-bold mb-1">
-                                Turno Seleccionado para Auditoría:
+                        <details className="mt-1 text-sm">
+                            <summary className="cursor-pointer py-2 font-medium text-primary">Qué incluye el PDF</summary>
+                            <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
+                                <li>Resumen ejecutivo y liquidación fiscal (IVA / IT).</li>
+                                <li>Conciliación separada de efectivo vs. QR y arqueo ciego.</li>
+                                <li>Ventas netas de descuentos y rentabilidad por producto.</li>
+                                <li>Bitácora de movimientos y ventas anuladas.</li>
+                            </ul>
+                        </details>
+                        <div className="mb-2">
+                            <label htmlFor="exportar-turno" className="block text-xs text-slate-600 font-bold mb-1">
+                                Turno para la auditoría
                             </label>
                             <select
+                                id="exportar-turno"
                                 value={datos?.cajaAuditada?.id || ''}
                                 onChange={async (e) => {
                                     const nuevoId = e.target.value;
@@ -337,7 +343,6 @@ export default function TabExportacion({
                     </div>
                     <Button
                         type="button"
-                        variant="destructive"
                         onClick={() =>
                             exportarReportePDF({
                                 nombreNegocio: configActual.nombre_negocio,
@@ -349,7 +354,7 @@ export default function TabExportacion({
                                 desglosePagos: datos?.desglosePagos
                             })
                         }
-                        className="w-full bg-red-600 hover:bg-red-700 text-white font-bold text-sm py-2.5 shadow flex items-center justify-center gap-2"
+                        className="h-auto min-h-11 w-full max-w-full whitespace-normal rounded-xl bg-primary hover:bg-teal-800 text-white font-semibold text-sm py-2.5 shadow flex items-center justify-center gap-2"
                     >
                         <FileText className="w-4 h-4" />
                         <span>Descargar PDF (Turno #{datos?.cajaAuditada?.id || '—'})</span>
@@ -357,9 +362,9 @@ export default function TabExportacion({
                 </section>
 
                 {/* Formato 3: CSV Contable */}
-                <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between border-t-4 border-t-sky-600 gap-4">
+                <section className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:p-5">
                     <div>
-                        <div className="flex justify-between items-center mb-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                             <h3 className="m-0 text-sky-800 font-bold text-lg flex items-center gap-2">
                                 <FileDown className="w-5 h-5 text-sky-600" />
                                 <span>CSV Contable</span>
@@ -369,18 +374,21 @@ export default function TabExportacion({
                             </Badge>
                         </div>
                         <p className="text-slate-600 text-xs leading-relaxed">
-                            Exportación de movimientos en formato plano delimitado por punto y coma, con cabecera en la primera fila:
+                            Movimientos con encabezados y campos separados por punto y coma.
                         </p>
-                        <ul className="text-slate-500 text-xs pl-4 my-2 leading-relaxed list-disc">
-                            <li>Compatible con cualquier hoja de cálculo o sistema contable.</li>
-                            <li>Ideal para importar a bases de datos o pipelines externos.</li>
-                            <li>Incluye desglose por tipo, monto, método de pago y cajero.</li>
-                            <li>Aplica los filtros de fecha, operador y estación física.</li>
-                        </ul>
+                        <details className="mt-1 text-sm">
+                            <summary className="cursor-pointer py-2 font-medium text-primary">Qué incluye el CSV</summary>
+                            <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
+                                <li>Compatible con cualquier hoja de cálculo o sistema contable.</li>
+                                <li>Ideal para importar a bases de datos o pipelines externos.</li>
+                                <li>Incluye desglose por tipo, monto, método de pago y cajero.</li>
+                                <li>Aplica los filtros de fecha, operador y estación física.</li>
+                            </ul>
+                        </details>
                     </div>
                     <a
                         href={urlReporte('csv')}
-                        className="w-full text-center py-2.5 px-4 rounded-md bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow transition-colors flex items-center justify-center gap-2"
+                        className="h-auto min-h-11 w-full max-w-full whitespace-normal text-center py-2.5 px-4 rounded-xl bg-primary hover:bg-teal-800 text-white font-semibold text-sm shadow transition-colors flex items-center justify-center gap-2"
                     >
                         <FileDown className="w-4 h-4" />
                         <span>Descargar CSV Contable</span>
@@ -393,7 +401,7 @@ export default function TabExportacion({
             </div>
 
             {/* Sección de Reportes Fiscales / Tributarios (RCV SIAT) */}
-            <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-3">
+            <section className="bg-white p-3 sm:p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col gap-3">
                 <h3 className="font-bold text-lg text-slate-900">Paquete mensual para el contador</h3>
                 <p className="text-sm text-slate-600">Incluye ventas, pagos, egresos, servicios del mes, compras válidas, arqueos, anulaciones y pendientes. Puede añadir el CSV del proveedor para cotejar CUF, número, importe, estado e identificación del comprador.</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -405,12 +413,12 @@ export default function TabExportacion({
                     </label>
                 </div>
                 <p className="text-xs text-slate-500">Columnas requeridas: CUF, Número Factura, Importe, Estado, Tipo Documento y NIT CI. Para excepciones, agregue Excepción Validada.</p>
-                <Button type="button" disabled={cargandoFormato !== null || margen === null} onClick={handlePaqueteMensual}>
+                <Button type="button" className="h-auto min-h-11 max-w-full whitespace-normal" disabled={cargandoFormato !== null || margen === null} onClick={handlePaqueteMensual}>
                     {cargandoFormato === 'paquete_mensual' ? 'Generando paquete...' : 'Descargar paquete mensual (.xlsx)'}
                 </Button>
             </section>
 
-            <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm border-t-4 border-t-indigo-600 flex flex-col gap-4">
+            <section className="bg-white p-3 sm:p-5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-indigo-600 flex flex-col gap-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
                     <div>
                         <div className="flex items-center gap-2">
@@ -439,7 +447,7 @@ export default function TabExportacion({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {/* Botón 1: Descargar RCV Compras (.txt SIAT) */}
-                    <div className="bg-slate-50 p-4 rounded-lg border border-slate-200 flex flex-col justify-between gap-3">
+                    <div className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4">
                         <div>
                             <div className="flex items-center gap-2 font-bold text-slate-800 text-sm mb-1">
                                 <FileText className="w-4 h-4 text-indigo-600" />
@@ -453,7 +461,7 @@ export default function TabExportacion({
                             type="button"
                             disabled={cargandoFormato !== null}
                             onClick={() => handleDescargarRCV('rcv_compras_txt', 'txt')}
-                            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm py-2.5 shadow flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                            className="h-auto min-h-11 w-full max-w-full whitespace-normal bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm py-2.5 shadow flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                         >
                             {cargandoFormato === 'rcv_compras_txt' ? (
                                 <>
@@ -470,7 +478,7 @@ export default function TabExportacion({
                     </div>
 
                     {/* Botón 2: Descargar RCV Compras (.xlsx) */}
-                    <div className="bg-slate-50 p-4 rounded-lg border border-slate-200 flex flex-col justify-between gap-3">
+                    <div className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4">
                         <div>
                             <div className="flex items-center gap-2 font-bold text-slate-800 text-sm mb-1">
                                 <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
@@ -484,7 +492,7 @@ export default function TabExportacion({
                             type="button"
                             disabled={cargandoFormato !== null}
                             onClick={() => handleDescargarRCV('rcv_compras_xlsx', 'xlsx')}
-                            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm py-2.5 shadow flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                            className="h-auto min-h-11 w-full max-w-full whitespace-normal rounded-xl bg-primary hover:bg-teal-800 text-white font-semibold text-sm py-2.5 shadow flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                         >
                             {cargandoFormato === 'rcv_compras_xlsx' ? (
                                 <>
@@ -506,7 +514,7 @@ export default function TabExportacion({
             {toast && (
                 <div
                     role="alert"
-                    className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-lg shadow-xl border text-sm transition-all duration-300 ${
+                    className={`fixed bottom-4 right-4 max-w-[calc(100vw-2rem)] z-50 flex items-center gap-3 px-4 py-3 rounded-lg shadow-xl border text-sm transition-all duration-300 ${
                         toast.tipo === 'error'
                             ? 'bg-rose-50 border-rose-200 text-rose-800'
                             : 'bg-emerald-50 border-emerald-200 text-emerald-800'

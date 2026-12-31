@@ -85,12 +85,12 @@ export default function ModalModificadores({
     if (!producto) return null;
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-            <div className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-[540px] w-full max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="fondo-ventana">
+            <div className="ventana max-w-lg">
                 {/* Cabecera */}
-                <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center shrink-0">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-200">
                     <div>
-                        <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <h3 className="flex items-center gap-2 text-base font-semibold sm:text-lg">
                             <SlidersHorizontal className="w-5 h-5 text-sky-600" />
                             <span>Personalizar: {producto.nombre}</span>
                         </h3>
@@ -109,12 +109,12 @@ export default function ModalModificadores({
                 </div>
 
                 {/* Lista de grupos de opciones */}
-                <div className="p-5 overflow-y-auto flex-1 flex flex-col gap-4 text-slate-800">
+                <div className="cuerpo-ventana flex flex-col gap-3 text-slate-800">
                     {(producto.grupos_modificadores || []).map((grupo) => {
                         const seleccion = opcionesSeleccionadas[grupo.id];
                         return (
                             <div key={grupo.id} className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200 space-y-3">
-                                <div className="flex justify-between items-center">
+                                <div className="flex flex-wrap items-center justify-between gap-1">
                                     <span className="font-bold text-sm text-slate-900">
                                         {grupo.nombre}
                                     </span>
@@ -188,15 +188,15 @@ export default function ModalModificadores({
                 </div>
 
                 {/* Pie del modal con total y confirmación */}
-                <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-between items-center shrink-0">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 p-3 sm:px-5">
                     <div>
-                        <div className="text-xs text-slate-500">Total ítem con opciones:</div>
-                        <div className="text-xl font-black text-slate-900">
+                        <div className="text-xs text-slate-600">Total con opciones</div>
+                        <div className="text-lg font-semibold tabular-nums">
                             Bs {totalCalculado.toFixed(2)}
                         </div>
                     </div>
 
-                    <div className="flex gap-2">
+                    <div className="flex w-full gap-2 sm:w-auto">
                         <button
                             type="button"
                             onClick={onClose}
@@ -207,7 +207,7 @@ export default function ModalModificadores({
                         <button
                             type="button"
                             onClick={handleConfirmar}
-                            className="px-5 py-2 text-sm font-bold rounded-lg bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+                            className="accion-principal flex flex-1 items-center justify-center gap-1.5 px-3 py-2 text-sm sm:flex-auto"
                         >
                             <Check className="w-4 h-4" />
                             <span>Agregar al Pedido</span>

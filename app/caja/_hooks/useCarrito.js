@@ -304,7 +304,19 @@ export function useCarrito({ onError, onLimpiarAlertas, bloqueado } = {}) {
             clearTimeout(typingTimers.current[itemKey]);
             delete typingTimers.current[itemKey];
         }
-        setCarrito((prev) => prev.filter((i) => (i.itemKey || String(i.productoId)) !== String(itemKey)));
+        const anterior = carritoActual.current;
+        const siguiente = anterior.filter(i => String(claveItem(i)) !== String(itemKey));
+        if (siguiente.length === anterior.length) return;
+        setCarrito(siguiente);
+
+        // La referencia cambia al editar, vaciar, reemplazar o preparar el pedido para cobrar.
+        return {
+            siguiente,
+            deshacer() {
+                if (bloqueado?.current || carritoActual.current !== siguiente) return;
+                setCarrito(anterior);
+            }
+        };
     }, [bloqueado, emitLimpiarAlertas, setCarrito]);
 
     const reemplazarCarrito = useCallback((lineas, descuento = '') => {

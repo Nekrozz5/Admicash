@@ -8,7 +8,7 @@ test('los atajos del POS respetan la edición, el cobro y la navegación', async
   const buscar = page.getByRole('textbox', { name: 'Buscar producto' });
   const carrito = page.getByRole('heading', { name: 'Detalle del Pedido' });
   const cantidad = page.getByRole('spinbutton', { name: /cantidad/i });
-  const cobro = page.getByRole('dialog', { name: 'Cobro y Salida de Cambio' });
+  const cobro = page.getByRole('dialog', { name: 'Cobrar' });
   const menu = page.getByRole('button', { name: 'Abrir menú de navegación', exact: true });
   const ventas = () => consultar("SELECT id FROM movimientos WHERE caja_id = $1 AND categoria_contable = 'venta'", [turno.id]);
 
@@ -44,6 +44,13 @@ test('los atajos del POS respetan la edición, el cobro y la navegación', async
   await teclas.up('Enter');
   await expect(cantidad).toHaveValue('1');
 
+  const compacta = page.getByRole('button', { name: 'Vista compacta' });
+  await compacta.click();
+  await expect(compacta).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: `Eliminar ${productos.efectivo.nombre} del pedido` }).click();
+  await expect(cantidad).toHaveCount(0);
+  await page.getByRole('button', { name: 'Deshacer', exact: true }).click();
+  await expect(cantidad).toHaveValue('1');
   await cantidad.fill('0');
   await teclas.press('Control+Shift+Digit3');
   await expect(cantidad).toBeFocused();
@@ -78,13 +85,13 @@ test('los atajos del POS respetan la edición, el cobro y la navegación', async
   await teclas.up('Shift');
   await teclas.up('Control');
   await expect(cobro).toHaveCount(1);
-  await expect(cobro.getByRole('heading', { name: 'Cobro y Salida de Cambio' })).toBeFocused();
+  await expect(cobro.getByRole('heading', { name: 'Cobrar' })).toBeFocused();
   await teclas.down('Enter');
   await cobro.getByRole('button', { name: 'Confirmar Cobro (EFECTIVO)' }).focus();
   await teclas.down('Enter');
   await teclas.up('Enter');
   await expect(cobro).toBeVisible();
-  await cobro.getByRole('heading', { name: 'Cobro y Salida de Cambio' }).focus();
+  await cobro.getByRole('heading', { name: 'Cobrar' }).focus();
   await teclas.press('Tab');
   await expect(cobro.getByRole('button', { name: 'Cerrar modal' })).toBeFocused();
   await teclas.down('Escape');

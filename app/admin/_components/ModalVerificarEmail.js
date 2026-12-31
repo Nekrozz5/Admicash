@@ -115,7 +115,7 @@ export default function ModalVerificarEmail({
 
     return (
         <Dialog open={abierto} onOpenChange={(open) => !open && onCerrar?.()}>
-            <DialogContent className="sm:max-w-md bg-white border border-slate-200 shadow-2xl p-6">
+            <DialogContent className="max-h-[90dvh] overflow-y-auto border border-slate-200 bg-white p-4 shadow-2xl sm:max-w-md sm:p-6">
                 <DialogHeader className="text-center sm:text-center items-center">
                     <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-sky-100 text-sky-700 mb-2">
                         <KeyRound className="h-6 w-6" />

@@ -1,6 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import FilaAdaptable from './FilaAdaptable';
+import AccionFila from '@/components/AccionFila';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -13,12 +15,10 @@ import {
     Package, 
     Sparkles, 
     Plus, 
-    Trash2, 
     Tag, 
     Layers, 
     Search, 
     X, 
-    Edit2, 
     Save, 
     Check, 
     Clock, 
@@ -116,6 +116,7 @@ export default function TabCatalogo({
     const [limitePorPaginaProductos, setLimitePorPaginaProductos] = useState(10);
 
     // Formulario de Registro de Producto
+    const alta = useRef(null);
     const [prodNombre, setProdNombre] = useState('');
     const [codigoBarras, setCodigoBarras] = useState('');
     const [guardandoProducto, setGuardandoProducto] = useState(false);
@@ -181,6 +182,12 @@ export default function TabCatalogo({
     const paginaProductosValida = Math.min(Math.max(1, paginaProductos), totalPaginasProductos);
     const inicioProductos = (paginaProductosValida - 1) * limitePorPaginaProductos;
     const productosPaginados = productosFiltrados.slice(inicioProductos, inicioProductos + limitePorPaginaProductos);
+
+    function filtrarCategoria(nombre) {
+        setCategoriaTabActiva(nombre);
+        setPaginaProductos(1);
+        if (!prodNombre && !prodPrecio) setProdCategorias(nombre === 'todas' ? [] : [nombre]);
+    }
 
     // Helpers de Categorías
     function toggleCategoriaProducto(nomCat) {
@@ -411,7 +418,7 @@ export default function TabCatalogo({
         if (tipoComposicion === 'unitario') {
             if (crearInsumoReventa) {
                 if (!nombreInsumoReventa.trim()) {
-                    setError?.('Indica el nombre del artículo físico.');
+                    setErrorGuardado('Indica el nombre del artículo físico.');
                     return;
                 }
                 payload.insumoNuevo = {
@@ -424,7 +431,7 @@ export default function TabCatalogo({
                 };
             } else {
                 if (!insumoUnitarioId) {
-                    setError?.('Selecciona un insumo existente o crea uno nuevo.');
+                    setErrorGuardado('Selecciona un insumo existente o crea uno nuevo.');
                     return;
                 }
                 payload.insumoUnitarioId = Number(insumoUnitarioId);
@@ -432,18 +439,18 @@ export default function TabCatalogo({
         } else if (tipoComposicion === 'receta') {
             const insumosLimpio = filasReceta.filter((f) => f.insumoId && Number(f.cantidad) > 0);
             if (insumosLimpio.length === 0) {
-                setError?.('Debes agregar al menos un insumo con cantidad mayor a 0 para la receta.');
+                setErrorGuardado('Debes agregar al menos un insumo con cantidad mayor a 0 para la receta.');
                 return;
             }
             if (insumosLimpio.length > 30) {
-                setError?.('Límite excedido: No se pueden agregar más de 30 insumos en una receta.');
+                setErrorGuardado('Límite excedido: No se pueden agregar más de 30 insumos en una receta.');
                 return;
             }
             payload.insumosReceta = insumosLimpio;
         } else if (tipoComposicion === 'combo') {
             const componentesLimpio = filasCombo.filter((f) => f.productoId && Number(f.cantidad) > 0);
             if (componentesLimpio.length === 0) {
-                setError?.('Debes agregar al menos un producto componente con cantidad mayor a 0 para el combo.');
+                setErrorGuardado('Debes agregar al menos un producto componente con cantidad mayor a 0 para el combo.');
                 return;
             }
             payload.componentesCombo = componentesLimpio;
@@ -451,7 +458,7 @@ export default function TabCatalogo({
             if (payload.limiteMaximoActivo) {
                 const maxVal = Number(comboCantidadMaxima);
                 if (!Number.isFinite(maxVal) || maxVal <= 0) {
-                    setError?.('Debes indicar una cantidad máxima válida mayor a 0.');
+                    setErrorGuardado('Debes indicar una cantidad máxima válida mayor a 0.');
                     return;
                 }
                 payload.limiteUnidadesTotal = maxVal;
@@ -460,7 +467,7 @@ export default function TabCatalogo({
                 payload.fechaInicioVigencia = comboFechaInicio ? new Date(comboFechaInicio).toISOString() : null;
                 payload.fechaFinVigencia = comboFechaFin ? new Date(comboFechaFin).toISOString() : null;
                 if (payload.fechaInicioVigencia && payload.fechaFinVigencia && new Date(payload.fechaInicioVigencia) > new Date(payload.fechaFinVigencia)) {
-                    setError?.('La fecha y hora de inicio no puede ser posterior a la fecha final.');
+                    setErrorGuardado('La fecha y hora de inicio no puede ser posterior a la fecha final.');
                     return;
                 }
             } else {
@@ -496,7 +503,10 @@ export default function TabCatalogo({
             setComboFechaInicio('');
             setComboFechaFin('');
             setProdCategorias(categoriaTabActiva !== 'todas' ? [categoriaTabActiva] : []);
-            await cargarTodo?.();
+            setTipoComposicion('unitario');
+            alta.current?.close();
+            // El producto ya se guardó. La recarga tiene su propio control de errores y de respuestas tardías.
+            void cargarTodo?.(undefined, { mostrarCarga: false });
         } catch {
             setErrorGuardado('No se pudo confirmar el alta. Revisa el catálogo antes de reintentar.');
         } finally {
@@ -505,11 +515,12 @@ export default function TabCatalogo({
     }
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
             {/* Selector de sub-sección */}
-            <div className="flex gap-2 bg-slate-200 p-1.5 rounded-lg self-start flex-wrap">
+            <div className="grid w-full grid-cols-2 gap-1 rounded-xl border bg-slate-100 p-1 lg:grid-cols-4 [&>button]:h-auto [&>button]:min-h-11 [&>button]:min-w-0 [&>button]:whitespace-normal [&>button]:rounded-lg [&>button]:px-1 [&>button]:font-semibold">
                 <Button
                     type="button"
+                    aria-pressed={subSeccionCatalogo === 'articulos'}
                     variant={subSeccionCatalogo === 'articulos' ? 'default' : 'ghost'}
                     size="sm"
                     onClick={() => cambiarSeccion('articulos')}
@@ -520,17 +531,18 @@ export default function TabCatalogo({
                     }`}
                 >
                     <Package className="w-4 h-4" />
-                    <span>Artículos y Catálogo ({(datos?.productos || []).length})</span>
+                    <span>Artículos<span className="sr-only"> y Catálogo</span> ({(datos?.productos || []).length})</span>
                 </Button>
                 <Button
                     type="button"
+                    aria-pressed={subSeccionCatalogo === 'modificadores'}
                     variant={subSeccionCatalogo === 'modificadores' ? 'default' : 'ghost'}
                     size="sm"
                     onClick={() => cambiarSeccion('modificadores')}
                     className={`text-xs font-bold gap-1.5 ${
                         subSeccionCatalogo === 'modificadores'
-                            ? 'bg-white text-sky-700 shadow-sm hover:bg-white'
-                            : 'text-slate-600 hover:text-sky-700'
+                            ? 'bg-white text-teal-700 shadow-sm hover:bg-white'
+                            : 'text-slate-600 hover:text-teal-700'
                     }`}
                 >
                     <Sparkles className="w-4 h-4" />
@@ -543,15 +555,15 @@ export default function TabCatalogo({
                     aria-pressed={subSeccionCatalogo === 'simulador'}
                     onClick={() => cambiarSeccion('simulador')}
                     className={`text-xs font-bold gap-1.5 ${subSeccionCatalogo === 'simulador'
-                        ? 'bg-white text-sky-700 shadow-sm hover:bg-white'
-                        : 'text-slate-600 hover:text-sky-700'}`}
+                        ? 'bg-white text-teal-700 shadow-sm hover:bg-white'
+                        : 'text-slate-600 hover:text-teal-700'}`}
                 >
                     Simulador de rentabilidad
                 </Button>
                 <Button type="button" size="sm" variant="ghost"
                     aria-pressed={subSeccionCatalogo === 'etiquetas'}
                     onClick={() => cambiarSeccion('etiquetas')}
-                    className="gap-1.5 text-xs font-bold text-slate-600 aria-pressed:bg-white aria-pressed:text-sky-700">
+                    className="gap-1.5 text-xs font-bold text-slate-600 aria-pressed:bg-white aria-pressed:text-teal-700">
                     <Tag className="h-4 w-4" /> Etiquetas
                 </Button>
             </div>
@@ -562,12 +574,12 @@ export default function TabCatalogo({
                 <Simulador datos={datos} cargarTodo={cargarTodo} />
             ) : subSeccionCatalogo === 'modificadores' ? (
                 /* VISTA: MODIFICADORES */
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                     {/* CREAR NUEVO GRUPO */}
-                    <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-3">
+                    <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-5">
                         <div>
                             <h3 className="text-lg font-bold text-slate-900 m-0 flex items-center gap-2">
-                                <Sparkles className="w-5 h-5 text-sky-600" />
+                                <Sparkles className="w-5 h-5 text-teal-600" />
                                 <span>Crear Grupo de Complementos / Modificadores</span>
                             </h3>
                             <p className="text-xs text-slate-500 m-0 mt-0.5">
@@ -607,7 +619,7 @@ export default function TabCatalogo({
                                             type="checkbox"
                                             checked={esObligatorioGrupoMod}
                                             onChange={(e) => setEsObligatorioGrupoMod(e.target.checked)}
-                                            className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                                            className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
                                         />
                                         <strong>¿Obligatorio al cobrar?</strong>
                                     </label>
@@ -630,16 +642,16 @@ export default function TabCatalogo({
                                         const insumoActual = (datos?.insumos || []).find((i) => String(i.id) === String(op.insumoId));
                                         return (
                                             <div key={idx} className="bg-white p-3 rounded-md border border-slate-300 flex flex-col gap-2">
-                                                <div className="flex gap-2 items-center">
+                                                <div className="grid grid-cols-[minmax(0,1fr)_44px] items-center gap-2 sm:flex">
                                                     <Input
                                                         type="text"
                                                         placeholder="Nombre de la opción (Ej. Leche Almendras)"
                                                         required
                                                         value={op.nombre}
                                                         onChange={(e) => cambiarOpcionGrupoMod(idx, 'nombre', e.target.value)}
-                                                        className="flex-grow bg-white h-8 text-xs"
+                                                        className="col-span-2 min-w-0 flex-grow bg-white h-8 text-xs"
                                                     />
-                                                    <div className="flex items-center gap-1 w-28">
+                                                    <div className="flex min-w-0 items-center gap-1 sm:w-28 sm:shrink-0">
                                                         <span className="text-xs text-slate-500 font-bold">+Bs</span>
                                                         <Input
                                                             type="number"
@@ -652,17 +664,9 @@ export default function TabCatalogo({
                                                             title="Recargo adicional para el cliente"
                                                         />
                                                     </div>
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        onClick={() => quitarOpcionGrupoMod(idx)}
+                                                    <AccionFila accion="Quitar" objeto={`opción ${op.nombre || idx + 1}`}
                                                         disabled={opcionesGrupoMod.length <= 1}
-                                                        className="h-8 px-2 text-red-600 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
-                                                        title="Quitar opción"
-                                                    >
-                                                        <X className="w-3.5 h-3.5" />
-                                                    </Button>
+                                                        onClick={() => quitarOpcionGrupoMod(idx)} />
                                                 </div>
 
                                                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center text-xs">
@@ -716,7 +720,7 @@ export default function TabCatalogo({
                                                             type="checkbox"
                                                             checked={op.esDefault}
                                                             onChange={(e) => cambiarOpcionGrupoMod(idx, 'esDefault', e.target.checked)}
-                                                            className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                                                            className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
                                                         />
                                                         <span className="text-xs text-slate-700 font-medium">Por defecto</span>
                                                     </label>
@@ -729,7 +733,7 @@ export default function TabCatalogo({
                                         type="button"
                                         variant="outline"
                                         onClick={agregarOpcionGrupoMod}
-                                        className="w-full h-8 border-dashed text-xs text-sky-700 hover:bg-sky-50 font-bold gap-1"
+                                        className="w-full h-8 border-dashed text-xs text-teal-700 hover:bg-teal-50 font-bold gap-1"
                                     >
                                         <Plus className="w-3.5 h-3.5" />
                                         <span>Agregar otra opción al grupo</span>
@@ -737,7 +741,7 @@ export default function TabCatalogo({
                                 </div>
                             </div>
 
-                            <Button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 gap-1.5">
+                            <Button type="submit" className="bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 gap-1.5">
                                 <Save className="w-4 h-4" />
                                 <span>Guardar Grupo de Modificadores</span>
                             </Button>
@@ -746,7 +750,7 @@ export default function TabCatalogo({
 
                     {/* ASIGNACIÓN A PRODUCTOS Y LISTADO EXISTENTE */}
                     <div className="flex flex-col gap-5">
-                        <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-3">
+                        <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-5">
                             <h3 className="text-base font-bold text-slate-900 m-0">Asignar a Productos con Receta</h3>
                             <p className="text-xs text-slate-500 m-0">
                                 Indica qué productos con receta ofrecerán estos modificadores en la pantalla de cobro.
@@ -792,7 +796,7 @@ export default function TabCatalogo({
                                                             type="checkbox"
                                                             checked={gruposAsignarIds.includes(g.id)}
                                                             onChange={() => toggleGrupoAsignar(g.id)}
-                                                            className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                                                            className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
                                                         />
                                                         <strong>{g.nombre}</strong>
                                                         <span className="text-[11px] text-slate-500">
@@ -815,7 +819,7 @@ export default function TabCatalogo({
                             </form>
                         </section>
 
-                        <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-3">
+                        <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-5">
                             <h3 className="text-base font-bold text-slate-900 m-0">
                                 Grupos Registrados ({(datos?.gruposModificadores || []).length})
                             </h3>
@@ -829,17 +833,8 @@ export default function TabCatalogo({
                                                 <span className="font-bold text-sm text-slate-900">
                                                     {g.nombre}
                                                 </span>
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => handleEliminarGrupoModificador(g.id, g.nombre)}
-                                                    className="h-6 text-xs text-red-600 hover:text-red-700 hover:bg-red-50 p-1 gap-1"
-                                                    title="Eliminar grupo"
-                                                >
-                                                    <Trash2 className="w-3 h-3" />
-                                                    <span>Eliminar</span>
-                                                </Button>
+                                                <AccionFila accion="Eliminar" objeto={`grupo ${g.nombre}`}
+                                                    onClick={() => handleEliminarGrupoModificador(g.id, g.nombre)} />
                                             </div>
                                             <div className="text-[11px] text-slate-500 mt-0.5">
                                                 {g.tipo_seleccion === 'unica' ? 'Selección única' : 'Selección múltiple'}
@@ -866,584 +861,34 @@ export default function TabCatalogo({
             ) : (
                 /* VISTA: ARTÍCULOS Y CATÁLOGO */
                 <>
-                    {/* BARRA DE CATEGORÍAS */}
-                    <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
-                        <div className="flex gap-2 flex-wrap items-center">
-                            <span className="text-xs font-bold text-slate-600 mr-1">
-                                Categorías:
-                            </span>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant={categoriaTabActiva === 'todas' ? 'default' : 'secondary'}
-                                onClick={() => {
-                                    setCategoriaTabActiva('todas');
-                                    setPaginaProductos(1);
-                                }}
-                                className="rounded-full h-8 text-xs font-bold"
-                            >
-                                Todas ({(datos?.productos || []).length})
-                            </Button>
-                            {(datos?.categorias || []).map((cat) => {
-                                const cant = (datos?.productos || []).filter((p) => {
-                                    const cats = (p.categoria || '').split(',').map((c) => c.trim().toLowerCase());
-                                    return cats.includes(cat.nombre?.toLowerCase());
-                                }).length;
-                                const activa = categoriaTabActiva.toLowerCase() === cat.nombre?.toLowerCase();
-                                return (
-                                    <Button
-                                        key={cat.id || cat.nombre}
-                                        type="button"
-                                        size="sm"
-                                        variant={activa ? 'default' : 'secondary'}
-                                        onClick={() => {
-                                            setCategoriaTabActiva(cat.nombre);
-                                            setProdCategorias([cat.nombre]);
-                                            setPaginaProductos(1);
-                                        }}
-                                        className="rounded-full h-8 text-xs font-bold"
-                                    >
-                                        {cat.nombre} ({cant})
-                                    </Button>
-                                );
-                            })}
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setMostrarModalNuevaCat(!mostrarModalNuevaCat)}
-                                className="rounded-full h-8 text-xs font-bold border-dashed border-sky-600 text-sky-700 bg-sky-50 hover:bg-sky-100"
-                            >
-                                {mostrarModalNuevaCat ? 'Cancelar' : '+ Nueva Categoría'}
-                            </Button>
-                        </div>
-
-                        {mostrarModalNuevaCat && (
-                            <form onSubmit={handleCrearCategoria} className="mt-3 flex gap-2 items-center bg-slate-50 p-2.5 rounded-lg border border-slate-300">
-                                <Input
-                                    type="text"
-                                    placeholder="Nombre de la nueva categoría (Ej. Bebidas, Repuestos, Postres)"
-                                    required
-                                    value={nuevaCatNombre}
-                                    onChange={(e) => setNuevaCatNombre(e.target.value)}
-                                    className="bg-white h-9 text-xs flex-grow"
-                                />
-                                <Button type="submit" size="sm" className="bg-blue-600 hover:bg-blue-700 text-white font-bold h-9">
-                                    Guardar Categoría
-                                </Button>
-                            </form>
-                        )}
-                    </div>
-
-                    {/* CUERPO PRINCIPAL DEL CATÁLOGO */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-                        {/* FORMULARIO DE REGISTRO */}
-                        <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-3">
-                            <div>
-                                <h3 className="text-lg font-bold text-slate-900 m-0 flex items-center gap-2">
-                                    <Package className="w-5 h-5 text-slate-700" />
-                                    <span>Registrar Artículo / Producto</span>
-                                </h3>
-                                <p className="text-xs text-slate-500 m-0 mt-0.5">
-                                    El costo y la disponibilidad se calculan matemáticamente de forma automática a partir de los insumos seleccionados.
-                                </p>
-                            </div>
-
-                            <form aria-label="Registrar producto" onSubmit={handleCrearProducto} className="flex flex-col gap-3">
-                                <label className="text-xs font-semibold text-slate-700 flex flex-col gap-1">
-                                    Nombre del Artículo / Producto:
-                                    <Input
-                                        placeholder="Ej. Café Capuchino, Filtro de Aceite, Tarta de Chocolate"
-                                        required
-                                        value={prodNombre}
-                                        onChange={(e) => setProdNombre(e.target.value)}
-                                        className="bg-white"
-                                    />
-                                </label>
-
-                                <label className="text-xs font-semibold text-slate-700 flex flex-col gap-1">
-                                    Precio de Venta al Público (Bs):
-                                    <Input
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        placeholder="Ej. 0.00 o 25.00"
-                                        required
-                                        value={prodPrecio}
-                                        onChange={(e) => setProdPrecio(e.target.value)}
-                                        className="bg-white"
-                                    />
-                                </label>
-
-                                <CampoCodigoBarras valor={codigoBarras} cambiar={setCodigoBarras} guardando={guardandoProducto} />
-
-                                {/* BARRA DE ASIGNACIÓN MÚLTIPLE DE CATEGORÍAS */}
-                                <div>
-                                    <span className="text-xs font-bold text-slate-700 block mb-1">
-                                        Categorías del Producto:
-                                    </span>
-                                    <div className="flex gap-1.5 flex-wrap items-center p-2.5 bg-slate-50 rounded-lg border border-slate-200 min-h-[44px]">
-                                        {(!datos?.categorias || datos.categorias.length === 0) ? (
-                                            <div className="text-xs text-slate-400">
-                                                Aún no hay categorías registradas.
-                                            </div>
-                                        ) : (
-                                            datos.categorias.map((cat) => {
-                                                const seleccionada = prodCategorias.some(
-                                                    (c) => c.toLowerCase() === cat.nombre?.toLowerCase()
-                                                );
-                                                return (
-                                                    <button
-                                                        key={cat.id || cat.nombre}
-                                                        type="button"
-                                                        onClick={() => toggleCategoriaProducto(cat.nombre)}
-                                                        className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
-                                                            seleccionada
-                                                                ? 'bg-sky-600 text-white shadow-sm'
-                                                                : 'bg-white text-slate-700 border border-slate-300 hover:border-slate-400'
-                                                        }`}
-                                                    >
-                                                        {seleccionada ? <Check className="w-3.5 h-3.5" /> : <Tag className="w-3.5 h-3.5 text-slate-400" />}
-                                                        <span>{cat.nombre}</span>
-                                                    </button>
-                                                );
-                                            })
-                                        )}
-                                    </div>
-                                    {prodCategorias.length > 0 && (
-                                        <div className="flex justify-between items-center mt-1">
-                                            <span className="text-[11px] text-sky-700 font-medium">
-                                                Asignadas: <strong>{prodCategorias.join(', ')}</strong>
-                                            </span>
-                                            <button
-                                                type="button"
-                                                onClick={() => setProdCategorias([])}
-                                                className="text-[11px] text-slate-500 hover:text-slate-700 underline"
-                                            >
-                                                Limpiar selección
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* MODO DE COMPOSICIÓN */}
-                                <div>
-                                    <span className="text-xs font-bold text-slate-700 block mb-1.5">
-                                        Composición y Origen de Inventario:
-                                    </span>
-                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                                        {[
-                                            { id: 'unitario', label: 'Reventa', sub: '1 a 1 Insumo' },
-                                            { id: 'receta', label: 'Receta', sub: 'Insumos' },
-                                            { id: 'combo', label: 'Combo', sub: 'Agrupa' },
-                                            { id: 'libre', label: 'Libre', sub: 'Servicio' }
-                                        ].map((m) => (
-                                            <button
-                                                key={m.id}
-                                                type="button"
-                                                onClick={() => setTipoComposicion(m.id)}
-                                                className={`p-2 rounded-lg border text-center cursor-pointer transition-all ${
-                                                    tipoComposicion === m.id
-                                                        ? 'border-2 border-sky-600 bg-sky-50 text-slate-900 shadow-sm'
-                                                        : 'border-slate-300 bg-white hover:border-slate-400 text-slate-700'
-                                                }`}
-                                            >
-                                                <strong className="text-xs block">{m.label}</strong>
-                                                <span className="text-[10px] text-slate-500 block mt-0.5">{m.sub}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* CAMPOS ESPECÍFICOS POR TIPO */}
-                                {tipoComposicion === 'unitario' && (
-                                    <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 flex flex-col gap-2.5">
-                                        <span className="text-xs font-bold text-slate-700">Artículo físico</span>
-                                        <div className="flex gap-3 text-xs">
-                                            <button type="button" onClick={() => setCrearInsumoReventa(false)} className={crearInsumoReventa ? 'text-slate-500 underline' : 'font-bold text-sky-700'}>Usar insumo existente</button>
-                                            <button type="button" onClick={() => setCrearInsumoReventa(true)} className={crearInsumoReventa ? 'font-bold text-sky-700' : 'text-slate-500 underline'}>Crear insumo</button>
-                                        </div>
-                                        {crearInsumoReventa ? (
-                                            <div className="grid grid-cols-2 gap-2.5">
-                                                <p className="col-span-2 text-xs text-slate-500 m-0">Cada venta descontará 1 unidad base de este insumo.</p>
-                                                <label className="text-xs text-slate-700 flex flex-col gap-1 col-span-2">Nombre del insumo:
-                                                    <Input required value={nombreInsumoReventa} onChange={(e) => setNombreInsumoReventa(e.target.value)} className="bg-white h-8 text-xs" />
-                                                </label>
-                                                <label className="text-xs text-slate-700 flex flex-col gap-1">Stock inicial (unidad base):
-                                                    <Input type="number" step="0.0001" min="0" required value={prodDirectoStockIni} onChange={(e) => setProdDirectoStockIni(e.target.value)} className="bg-white h-8 text-xs" />
-                                                </label>
-                                                <label className="text-xs text-slate-700 flex flex-col gap-1">Costo por unidad base (Bs):
-                                                    <Input type="number" step="0.0001" min="0" required value={prodDirectoCostoIni} onChange={(e) => setProdDirectoCostoIni(e.target.value)} className="bg-white h-8 text-xs" />
-                                                </label>
-                                                <label className="text-xs text-slate-700 flex flex-col gap-1">Stock de seguridad:
-                                                    <Input type="number" step="0.0001" min="0" value={prodDirectoStockMin} onChange={(e) => setProdDirectoStockMin(e.target.value)} className="bg-white h-8 text-xs" />
-                                                </label>
-                                                <label className="text-xs text-slate-700 flex flex-col gap-1">Unidad base:
-                                                    <select value={prodDirectoUnidad} onChange={(e) => setProdDirectoUnidad(e.target.value)} className="w-full h-8 rounded-md border border-slate-300 bg-white px-2.5 text-xs shadow-sm">
-                                                        {OPCIONES_UNIDADES_MEDIDA.map((u) => <option key={u.valor} value={u.valor}>{u.etiqueta}</option>)}
-                                                    </select>
-                                                </label>
-                                                {usaVencimiento && <label className="text-xs text-slate-700 flex flex-col gap-1 col-span-2">Vencimiento informativo (opcional):
-                                                    <Input type="date" value={prodDirectoVencimiento} onChange={(e) => setProdDirectoVencimiento(e.target.value)} className="bg-white h-8 text-xs" />
-                                                </label>}
-                                            </div>
-                                        ) : (
-                                            <label className="text-xs text-slate-700 flex flex-col gap-1">Insumo del inventario:
-                                                <select required value={insumoUnitarioId} onChange={(e) => setInsumoUnitarioId(e.target.value)} className="w-full h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs shadow-sm">
-                                                    <option value="">-- Elige el artículo físico --</option>
-                                                    {(datos?.insumos || []).map((ins) => <option key={ins.id} value={ins.id}>{ins.nombre} (Stock: {ins.stock_actual} {ins.unidad_medida} | Costo: Bs {Number(ins.costo_por_unidad).toFixed(2)})</option>)}
-                                                </select>
-                                                <span className="text-slate-500">Cada venta descontará 1 unidad base del insumo elegido.</span>
-                                            </label>
-                                        )}
-                                    </div>
-                                )}
-
-                                {tipoComposicion === 'receta' && (
-                                    <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 flex flex-col gap-2">
-                                        <div className="flex justify-between items-center mb-1">
-                                            <span className="text-xs font-bold text-slate-800">
-                                                Insumos y Materiales de la Receta:
-                                            </span>
-                                            <span className={`text-xs font-bold ${filasReceta.length >= 30 ? 'text-red-600' : 'text-sky-700'}`}>
-                                                {filasReceta.length} / 30 insumos
-                                            </span>
-                                        </div>
-
-                                        {filasReceta.map((fila, index) => {
-                                            const insSel = (datos?.insumos || []).find((i) => String(i.id) === String(fila.insumoId));
-                                            const unidadAlm = insSel ? insSel.unidad_medida : 'unidades';
-                                            const opcionesComp = obtenerUnidadesCompatibles(unidadAlm);
-                                            return (
-                                                <div key={index} className="grid grid-cols-[1.4fr_1fr_1fr_32px] gap-1.5 items-center">
-                                                    <select
-                                                        required
-                                                        value={fila.insumoId}
-                                                        onChange={(e) => cambiarFilaReceta(index, 'insumoId', e.target.value)}
-                                                        className="h-8 rounded border border-slate-300 bg-white px-1 text-xs"
-                                                    >
-                                                        <option value="">-- Insumo --</option>
-                                                        {(datos?.insumos || []).map((i) => (
-                                                            <option key={i.id} value={i.id}>
-                                                                {i.nombre} ({i.unidad_medida})
-                                                            </option>
-                                                        ))}
-                                                    </select>
-
-                                                    <Input
-                                                        type="number"
-                                                        step="0.001"
-                                                        min="0.001"
-                                                        required
-                                                        placeholder="Cantidad"
-                                                        value={fila.cantidad}
-                                                        onChange={(e) => cambiarFilaReceta(index, 'cantidad', e.target.value)}
-                                                        className="h-8 text-xs bg-white"
-                                                    />
-
-                                                    <select
-                                                        value={fila.unidadReceta || unidadAlm}
-                                                        onChange={(e) => cambiarFilaReceta(index, 'unidadReceta', e.target.value)}
-                                                        className="h-8 rounded border border-slate-300 bg-white px-1 text-xs"
-                                                    >
-                                                        {opcionesComp.map((o) => (
-                                                            <option key={o.valor} value={o.valor}>{o.etiqueta}</option>
-                                                        ))}
-                                                    </select>
-
-                                                    <button
-                                                        type="button"
-                                                        disabled={filasReceta.length <= 1}
-                                                        onClick={() => quitarFilaReceta(index)}
-                                                        className="h-8 w-8 rounded bg-red-100 text-red-700 hover:bg-red-200 font-bold text-xs disabled:opacity-40 flex items-center justify-center"
-                                                        title="Quitar este insumo"
-                                                    >
-                                                        <X className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </div>
-                                            );
-                                        })}
-
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            disabled={filasReceta.length >= 30}
-                                            onClick={agregarFilaReceta}
-                                            className="w-full h-8 border-dashed text-xs text-sky-700 hover:bg-sky-50 font-bold mt-1 gap-1"
-                                        >
-                                            <Plus className="w-3.5 h-3.5" />
-                                            <span>Agregar otro insumo ({filasReceta.length}/30)</span>
-                                        </Button>
-                                    </div>
-                                )}
-
-                                {tipoComposicion === 'combo' && (
-                                    <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 flex flex-col gap-3">
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-xs font-bold text-slate-800">
-                                                Componentes del Combo / Promoción:
-                                            </span>
-                                            <span className="text-xs font-bold text-sky-700">
-                                                {filasCombo.length} / 20 productos
-                                            </span>
-                                        </div>
-
-                                        {filasCombo.map((fila, index) => (
-                                            <div key={index} className="grid grid-cols-[2fr_1fr_32px] gap-2 items-center">
-                                                <select
-                                                    required
-                                                    value={fila.productoId}
-                                                    onChange={(e) => {
-                                                        const copia = [...filasCombo];
-                                                        copia[index] = { ...copia[index], productoId: e.target.value };
-                                                        setFilasCombo(copia);
-                                                    }}
-                                                    className="h-8 rounded border border-slate-300 bg-white px-2 text-xs"
-                                                >
-                                                    <option value="">-- Elige producto componente --</option>
-                                                    {(datos?.productos || [])
-                                                        .filter((p) => p.tipo_inventario !== 'combo')
-                                                        .map((p) => (
-                                                             <option key={p.id} value={p.id}>
-                                                                {p.nombre} (Costo: Bs {Number(p.costo).toFixed(2)})
-                                                            </option>
-                                                        ))}
-                                                </select>
-
-                                                <Input
-                                                    type="number"
-                                                    step="1"
-                                                    min="1"
-                                                    required
-                                                    placeholder="Cant."
-                                                    value={fila.cantidad}
-                                                    onChange={(e) => {
-                                                        const copia = [...filasCombo];
-                                                        copia[index] = { ...copia[index], cantidad: e.target.value };
-                                                        setFilasCombo(copia);
-                                                    }}
-                                                    className="h-8 text-xs bg-white"
-                                                />
-
-                                                <button
-                                                    type="button"
-                                                    disabled={filasCombo.length <= 1}
-                                                    onClick={() => setFilasCombo(filasCombo.filter((_, i) => i !== index))}
-                                                    className="h-8 w-8 rounded bg-red-100 text-red-700 hover:bg-red-200 font-bold text-xs disabled:opacity-40 flex items-center justify-center"
-                                                >
-                                                    <X className="w-3.5 h-3.5" />
-                                                </button>
-                                            </div>
-                                        ))}
-
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            disabled={filasCombo.length >= 20}
-                                            onClick={() => setFilasCombo((prev) => [...prev, { productoId: '', cantidad: '1' }])}
-                                            className="w-full h-8 border-dashed text-xs text-sky-700 hover:bg-sky-50 font-bold gap-1"
-                                        >
-                                            <Plus className="w-3.5 h-3.5" />
-                                            <span>Agregar otro producto al combo ({filasCombo.length}/20)</span>
-                                        </Button>
-
-                                        {/* Modo de Límite */}
-                                        <div className="border-t border-slate-200 pt-2.5">
-                                            <span className="text-xs font-bold text-slate-800 block mb-1.5">
-                                                Modo de Límite de Venta:
-                                            </span>
-                                            <div className="grid grid-cols-2 gap-2 mb-2">
-                                                <label className={`flex items-center gap-1.5 p-2 rounded-md border text-xs cursor-pointer ${comboModoLimite === 'sin_limite' ? 'border-sky-600 bg-sky-50 font-bold' : 'border-slate-300 bg-white'}`}>
-                                                    <input
-                                                        type="radio"
-                                                        name="modo_combo"
-                                                        checked={comboModoLimite === 'sin_limite'}
-                                                        onChange={() => setComboModoLimite('sin_limite')}
-                                                    />
-                                                    <span>Sin límite</span>
-                                                </label>
-                                                <label className={`flex items-center gap-1.5 p-2 rounded-md border text-xs cursor-pointer ${comboModoLimite === 'cantidad_maxima' ? 'border-sky-600 bg-sky-50 font-bold' : 'border-slate-300 bg-white'}`}>
-                                                    <input
-                                                        type="radio"
-                                                        name="modo_combo"
-                                                        checked={comboModoLimite === 'cantidad_maxima'}
-                                                        onChange={() => setComboModoLimite('cantidad_maxima')}
-                                                    />
-                                                    <span>Cantidad máxima</span>
-                                                </label>
-                                            </div>
-
-                                            {comboModoLimite === 'cantidad_maxima' && (
-                                                <label className="text-xs text-slate-700 flex flex-col gap-1">
-                                                    Número máximo de combos a vender:
-                                                    <Input
-                                                        type="number"
-                                                        min="1"
-                                                        step="1"
-                                                        required
-                                                        value={comboCantidadMaxima}
-                                                        onChange={(e) => setComboCantidadMaxima(e.target.value)}
-                                                        className="h-8 text-xs bg-white"
-                                                    />
-                                                </label>
-                                            )}
-                                        </div>
-
-                                        {/* Vigencia Temporal */}
-                                        <div className="border-t border-slate-200 pt-2.5">
-                                            <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={comboUsaVigencia}
-                                                    onChange={(e) => setComboUsaVigencia(e.target.checked)}
-                                                    className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
-                                                />
-                                                Programar vigencia temporal (Fecha y Hora)
-                                            </label>
-
-                                            {comboUsaVigencia && (
-                                                <div className="grid grid-cols-2 gap-2 mt-2">
-                                                    <label className="text-[11px] text-slate-600 flex flex-col gap-1">
-                                                        Válido Desde:
-                                                        <Input
-                                                            type="datetime-local"
-                                                            value={comboFechaInicio}
-                                                            onChange={(e) => setComboFechaInicio(e.target.value)}
-                                                            className="h-8 text-xs bg-white"
-                                                        />
-                                                    </label>
-                                                    <label className="text-[11px] text-slate-600 flex flex-col gap-1">
-                                                        Válido Hasta:
-                                                        <Input
-                                                            type="datetime-local"
-                                                            value={comboFechaFin}
-                                                            onChange={(e) => setComboFechaFin(e.target.value)}
-                                                            className="h-8 text-xs bg-white"
-                                                        />
-                                                    </label>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                )}
-
-                                {tipoComposicion === 'libre' && (
-                                    <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs text-slate-600">
-                                        <em>Este producto se registrará como servicio o venta libre sin descontar stock físico del inventario.</em>
-                                    </div>
-                                )}
-
-                                {/* Panel de cálculo en vivo */}
-                                <div className="bg-emerald-50/60 p-3.5 rounded-lg border border-emerald-200 flex justify-around items-center text-center">
-                                    <div>
-                                        <div className="text-[10px] text-emerald-800 uppercase font-bold">Costo Calculado</div>
-                                        <div className="text-lg font-bold text-emerald-700">
-                                            Bs {costoEstimado.toFixed(2)}
-                                        </div>
-                                    </div>
-                                    <div className="border-l border-emerald-300 h-8" />
-                                    <div>
-                                        <div className="text-[10px] text-emerald-800 uppercase font-bold">Ganancia Estimada</div>
-                                        <div className={`text-lg font-bold ${gananciaEstimada >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-                                            Bs {gananciaEstimada.toFixed(2)}
-                                        </div>
-                                    </div>
-                                    <div className="border-l border-emerald-300 h-8" />
-                                    <div>
-                                        <div className="text-[10px] text-emerald-800 uppercase font-bold">Margen Comercial</div>
-                                        <div className={`text-lg font-bold ${margenPorcentaje >= 0 ? 'text-sky-700' : 'text-red-700'}`}>
-                                            {margenPorcentaje.toFixed(1)}%
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {errorGuardado && <p role="alert" className="text-sm font-medium text-red-700">{errorGuardado}</p>}
-                                <Button type="submit" disabled={guardandoProducto} className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 mt-1 gap-1.5">
-                                    <Save className="w-4 h-4" />
-                                    <span>{guardandoProducto ? 'Guardando…' : 'Guardar Producto en Catálogo'}</span>
-                                </Button>
-                            </form>
-                        </section>
-
-                        {/* COLUMNA DERECHA: REABASTECIMIENTO Y MERMAS */}
-                        <div className="flex flex-col gap-5">
-                            <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-3">
-                                <h3 className="text-base font-bold text-slate-900 m-0 flex items-center gap-2">
-                                    <Layers className="w-4 h-4 text-slate-700" />
-                                    <span>Materiales e Insumos en Almacén</span>
-                                </h3>
-                                <div className="max-h-52 overflow-y-auto border border-slate-200 rounded-lg">
-                                    <Table className="text-xs">
-                                        <TableHeader className="sticky top-0 bg-slate-50">
-                                            <TableRow>
-                                                <TableHead className="font-bold text-slate-900">Insumo</TableHead>
-                                                <TableHead className="font-bold text-slate-900">Stock</TableHead>
-                                                <TableHead className="font-bold text-slate-900">Costo Unit.</TableHead>
-                                                <TableHead className="font-bold text-slate-900">Vencimiento informativo</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {(datos?.insumos || []).length === 0 ? (
-                                                <TableRow>
-                                                    <TableCell colSpan="4" className="text-center text-slate-400 py-4">
-                                                        Aún no tienes insumos registrados.
-                                                    </TableCell>
-                                                </TableRow>
-                                            ) : (
-                                                (datos?.insumos || []).map((ins) => (
-                                                    <TableRow key={ins.id}>
-                                                        <TableCell className="font-bold">{ins.nombre}</TableCell>
-                                                        <TableCell>{ins.stock_actual} {ins.unidad_medida}</TableCell>
-                                                        <TableCell>Bs {Number(ins.costo_por_unidad).toFixed(2)}</TableCell>
-                                                        <TableCell>
-                                                            {ins.fecha_vencimiento ? (
-                                                                <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 font-medium text-[10px] whitespace-nowrap">
-                                                                    {ins.fecha_vencimiento}
-                                                                </Badge>
-                                                            ) : (
-                                                                <span className="text-slate-400 text-xs italic">-</span>
-                                                            )}
-                                                        </TableCell>
-                                                    </TableRow>
-                                                ))
-                                            )}
-                                        </TableBody>
-                                    </Table>
-                                </div>
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={() => { limpiarAlertas?.(); setSeccionActiva?.('insumos'); }}
-                                    className="w-full text-xs font-semibold gap-1.5"
-                                >
-                                    <Truck className="w-4 h-4" />
-                                    <span>Ir a Reabastecer Insumos</span>
-                                </Button>
-                            </section>
-                        </div>
-                    </div>
-
                     {/* TABLA DE ARTÍCULOS */}
-                    <section className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-4 mt-2">
+                    <section id="lista-articulos" tabIndex={-1} className="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-slate-200 bg-white p-3 sm:p-5">
                         <div className="flex justify-between items-center flex-wrap gap-3">
                             <div>
                                 <h3 className="text-lg font-bold text-slate-900 m-0">
-                                    Catálogo de Artículos {categoriaTabActiva !== 'todas' ? `— Categoría: ${categoriaTabActiva}` : ''}
+                                    Productos
                                 </h3>
                                 <span className="text-xs text-slate-500">
-                                    {productosFiltrados.length} artículo(s) encontrado(s) de un total de {(datos?.productos || []).length}
+                                    {productosFiltrados.length} de {(datos?.productos || []).length}
                                 </span>
                             </div>
 
+                            <Button type="button" className="accion-principal order-none gap-1.5 rounded-xl sm:order-last"
+                                onClick={() => {
+                                    alta.current.showModal();
+                                    alta.current.scrollTop = 0;
+                                    alta.current.querySelector('input')?.focus({ preventScroll: true });
+                                }}>
+                                <Plus aria-hidden="true" className="size-4" /> Nuevo producto
+                            </Button>
                             {/* Buscador Rápido y Selector de Límite de Productos */}
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <div className="relative w-full sm:w-80">
+                            <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full sm:justify-end">
+                                <div className="relative min-w-0 flex-1 sm:max-w-96">
                                     <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                                     <Input
                                         type="text"
                                         aria-label="Buscar artículos"
-                                        placeholder="Nombre, categoría o código exacto"
+                                        placeholder="Buscar…" title="Nombre, categoría o código exacto"
                                         autoCapitalize="none"
                                         autoComplete="off"
                                         spellCheck={false}
@@ -1452,7 +897,7 @@ export default function TabCatalogo({
                                             setBusquedaProductos(e.target.value);
                                             setPaginaProductos(1);
                                         }}
-                                        className="h-9 pl-8 pr-8 text-xs bg-white"
+                                        className="h-11 rounded-xl pl-8 pr-8 text-base sm:text-sm bg-white"
                                     />
                                     {busquedaProductos && (
                                         <button
@@ -1475,7 +920,7 @@ export default function TabCatalogo({
                                         setLimitePorPaginaProductos(Number(e.target.value));
                                         setPaginaProductos(1);
                                     }}
-                                    className="h-9 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs shadow-sm focus:outline-none"
+                                    className="h-11 rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-xs shadow-sm focus:outline-none"
                                     title="Artículos por página"
                                 >
                                     <option value={5}>5 por pág.</option>
@@ -1484,6 +929,75 @@ export default function TabCatalogo({
                                     <option value={50}>50 por pág.</option>
                                 </select>
                             </div>
+                        </div>
+
+                        {/* Categorías */}
+                        <div className="border-t border-slate-100 pt-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <select className="h-11 min-w-0 flex-1 rounded-xl border bg-white px-2 text-sm sm:hidden"
+                                    aria-label="Filtrar por categoría" value={categoriaTabActiva} onChange={e => filtrarCategoria(e.target.value)}>
+                                    <option value="todas">Todas</option>
+                                    {datos?.categorias?.map(cat => <option key={cat.id || cat.nombre} value={cat.nombre}>{cat.nombre}</option>)}
+                                </select>
+                                <span className="hidden text-xs font-bold text-slate-600 mr-1 sm:inline">
+                                    Categorías:
+                                </span>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    aria-pressed={categoriaTabActiva === 'todas'}
+                                    variant={categoriaTabActiva === 'todas' ? 'default' : 'secondary'}
+                                    onClick={() => filtrarCategoria('todas')}
+                                    className="hidden h-auto sm:inline-flex sm:min-h-9 max-w-full whitespace-normal rounded-xl text-xs font-semibold"
+                                >
+                                    Todas ({(datos?.productos || []).length})
+                                </Button>
+                                {(datos?.categorias || []).map((cat) => {
+                                    const cant = (datos?.productos || []).filter((p) => {
+                                        const cats = (p.categoria || '').split(',').map((c) => c.trim().toLowerCase());
+                                        return cats.includes(cat.nombre?.toLowerCase());
+                                    }).length;
+                                    const activa = categoriaTabActiva.toLowerCase() === cat.nombre?.toLowerCase();
+                                    return (
+                                        <Button
+                                            key={cat.id || cat.nombre}
+                                            type="button"
+                                            size="sm"
+                                            aria-pressed={activa}
+                                            variant={activa ? 'default' : 'secondary'}
+                                            onClick={() => filtrarCategoria(cat.nombre)}
+                                            className="hidden h-auto sm:inline-flex sm:min-h-9 max-w-full whitespace-normal rounded-xl text-xs font-semibold"
+                                        >
+                                            {cat.nombre} ({cant})
+                                        </Button>
+                                    );
+                                })}
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setMostrarModalNuevaCat(!mostrarModalNuevaCat)}
+                                    className="h-11 sm:h-9 rounded-xl border-dashed border-teal-600 bg-teal-50 text-xs font-semibold text-primary hover:bg-teal-100"
+                                >
+                                    {mostrarModalNuevaCat ? 'Cancelar' : '+ Nueva Categoría'}
+                                </Button>
+                            </div>
+
+                            {mostrarModalNuevaCat && (
+                                <form onSubmit={handleCrearCategoria} className="mt-3 flex flex-col gap-2 rounded-lg border border-slate-300 bg-slate-50 p-2.5 sm:flex-row sm:items-center">
+                                    <Input
+                                        type="text"
+                                        placeholder="Nombre de la nueva categoría (Ej. Bebidas, Repuestos, Postres)"
+                                        required
+                                        value={nuevaCatNombre}
+                                        onChange={(e) => setNuevaCatNombre(e.target.value)}
+                                        className="bg-white h-9 text-xs flex-grow"
+                                    />
+                                    <Button type="submit" size="sm" className="bg-teal-600 hover:bg-teal-700 text-white font-bold h-9">
+                                        Guardar Categoría
+                                    </Button>
+                                </form>
+                            )}
                         </div>
 
                         {productosFiltrados.length === 0 ? (
@@ -1495,7 +1009,7 @@ export default function TabCatalogo({
                         ) : (
                             <>
                                 <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                                    <Table className="text-xs">
+                                    <Table className="tabla-adaptable productos-lista text-xs">
                                         <TableHeader>
                                             <TableRow className="bg-slate-50">
                                                 <TableHead className="font-bold text-slate-900">ID</TableHead>
@@ -1517,7 +1031,7 @@ export default function TabCatalogo({
                                                 const insumoReventa = recetaUnitaria ? (datos?.insumos || []).find((i) => Number(i.id) === Number(p.receta[0].insumo_id)) : null;
                                                 const stockBajo = insumoReventa && Number(insumoReventa.stock_actual) <= Number(insumoReventa.stock_seguridad || 0);
                                                 return (
-                                                    <TableRow key={p.id}>
+                                                    <FilaAdaptable key={p.id} tipo="productos" nombre={p.nombre}>
                                                         <TableCell className="font-medium text-slate-500">#{p.id}</TableCell>
                                                         <TableCell>
                                                             <strong className="text-slate-900">{p.nombre}</strong>
@@ -1527,7 +1041,7 @@ export default function TabCatalogo({
                                                             {p.grupos_modificadores && p.grupos_modificadores.length > 0 && (
                                                                 <div className="flex gap-1 flex-wrap mt-1">
                                                                     {p.grupos_modificadores.map((g) => (
-                                                                        <Badge key={g.id} variant="outline" className="bg-sky-50 text-sky-800 border-sky-200 text-[10px] font-semibold py-0 px-1.5 flex items-center gap-1">
+                                                                        <Badge key={g.id} variant="outline" className="bg-teal-50 text-teal-800 border-teal-200 text-[10px] font-semibold py-0 px-1.5 flex items-center gap-1">
                                                                             <Sparkles className="w-2.5 h-2.5" />
                                                                             <span>{g.nombre}</span>
                                                                         </Badge>
@@ -1545,7 +1059,7 @@ export default function TabCatalogo({
                                                                             <Badge
                                                                                 key={idx}
                                                                                 variant="secondary"
-                                                                                className="bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-semibold flex items-center gap-1"
+                                                                                className="bg-teal-50 text-teal-700 border border-teal-200 text-[11px] font-semibold flex items-center gap-1"
                                                                             >
                                                                                 <Tag className="w-2.5 h-2.5" />
                                                                                 <span>{cTrim}</span>
@@ -1562,7 +1076,7 @@ export default function TabCatalogo({
                                                         <TableCell>
                                                             <div>
                                                                 {recetaUnitaria ? (
-                                                                    <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 font-semibold text-[11px]">Reventa</Badge>
+                                                                    <Badge variant="outline" className="bg-teal-50 text-teal-700 border-teal-200 font-semibold text-[11px]">Reventa</Badge>
                                                                 ) : p.tipo_inventario === 'receta' ? (
                                                                     <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 font-semibold text-[11px] flex items-center gap-1 w-fit">
                                                                         <Layers className="w-3 h-3 text-purple-600" />
@@ -1581,7 +1095,7 @@ export default function TabCatalogo({
                                                                 )}
                                                             </div>
                                                             {p.tipo_inventario === 'combo' && Number(p.limite_maximo_activo) === 1 && (
-                                                                <div className="text-[11px] text-sky-700 mt-1 font-medium">
+                                                                <div className="text-[11px] text-teal-700 mt-1 font-medium">
                                                                     Límite: {p.limite_unidades_restante}/{p.limite_unidades_total} u.
                                                                 </div>
                                                             )}
@@ -1621,33 +1135,15 @@ export default function TabCatalogo({
                                                                 ? 'Libre (Servicio)'
                                                                 : `${p.unidades_disponibles} ${p.unidad_medida || 'u.'} ${p.insumo_limitante ? `(Límite: ${p.insumo_limitante})` : ''} ${insumoReventa ? `(Saldo: ${insumoReventa.stock_actual} ${insumoReventa.unidad_medida}; mínimo: ${insumoReventa.stock_seguridad})` : ''} ${stockBajo ? '(Reponer)' : ''}`}
                                                         </TableCell>
-                                                        <TableCell className="text-center">
+                                                        <TableCell className="px-1.5 py-1 text-center">
                                                             <div className="flex items-center justify-center gap-1.5">
-                                                                <Button
-                                                                    type="button"
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    onClick={() => abrirModalEditarProducto(p)}
-                                                                    className="h-7 px-2 text-xs text-sky-700 hover:text-sky-800 hover:bg-sky-50 border-sky-300 font-semibold cursor-pointer flex items-center gap-1"
-                                                                    title="Editar producto o receta"
-                                                                >
-                                                                    <Edit2 className="w-3 h-3" />
-                                                                    <span>Editar</span>
-                                                                </Button>
-                                                                <Button
-                                                                    type="button"
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    onClick={() => handleEliminarProducto(p)}
-                                                                    className="h-7 px-2 text-xs text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200 font-semibold cursor-pointer flex items-center gap-1"
-                                                                    title="Eliminar artículo del catálogo"
-                                                                >
-                                                                    <Trash2 className="w-3 h-3" />
-                                                                    <span>Eliminar</span>
-                                                                </Button>
+                                                                <AccionFila accion="Editar" objeto={p.nombre}
+                                                                    onClick={() => abrirModalEditarProducto(p)} />
+                                                                <AccionFila accion="Eliminar" objeto={p.nombre}
+                                                                    onClick={() => handleEliminarProducto(p)} />
                                                             </div>
                                                         </TableCell>
-                                                    </TableRow>
+                                                    </FilaAdaptable>
                                                 );
                                             })}
                                         </TableBody>
@@ -1688,6 +1184,486 @@ export default function TabCatalogo({
                             </>
                         )}
                     </section>
+
+                    <dialog ref={alta} aria-labelledby="nuevo-producto" className="alta-producto text-slate-900 backdrop:bg-slate-950/40"
+                        onCancel={evento => { if (guardandoProducto) evento.preventDefault(); }}>
+                        <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b bg-white p-3 sm:px-6">
+                            <h2 id="nuevo-producto" className="text-lg font-semibold">Nuevo producto</h2>
+                            <button type="button" disabled={guardandoProducto} aria-label="Cerrar nuevo producto"
+                                onClick={() => alta.current.close()} className="grid size-11 place-items-center rounded-xl hover:bg-slate-100">
+                                <X className="size-5" aria-hidden="true" />
+                            </button>
+                        </header>
+                        <div className="p-4 sm:p-6">
+                            <form aria-label="Registrar producto" onSubmit={handleCrearProducto} className="grid min-w-0 gap-4 lg:grid-cols-2 lg:gap-x-6">
+                                <div className="flex min-w-0 flex-col gap-3">
+                                    <label className="text-xs font-semibold text-slate-700 flex flex-col gap-1">
+                                        Nombre del producto
+                                        <Input
+                                            placeholder="Ej. Café capuchino"
+                                            required
+                                            value={prodNombre}
+                                            onChange={(e) => setProdNombre(e.target.value)}
+                                            className="bg-white"
+                                        />
+                                    </label>
+
+                                    <label className="text-xs font-semibold text-slate-700 flex flex-col gap-1">
+                                        Precio de venta (Bs)
+                                        <Input
+                                            type="number"
+                                            step="0.01"
+                                            min="0"
+                                            placeholder="Ej. 0.00 o 25.00"
+                                            required
+                                            value={prodPrecio}
+                                            onChange={(e) => setProdPrecio(e.target.value)}
+                                            className="bg-white"
+                                        />
+                                    </label>
+
+                                    <CampoCodigoBarras valor={codigoBarras} cambiar={setCodigoBarras} guardando={guardandoProducto} />
+
+                                    {/* BARRA DE ASIGNACIÓN MÚLTIPLE DE CATEGORÍAS */}
+                                    <div>
+                                        <span className="text-xs font-bold text-slate-700 block mb-1">
+                                            Categorías
+                                        </span>
+                                        <div className="flex gap-1.5 flex-wrap items-center p-2.5 bg-slate-50 rounded-lg border border-slate-200 min-h-[44px]">
+                                            {(!datos?.categorias || datos.categorias.length === 0) ? (
+                                                <div className="text-xs text-slate-400">
+                                                    Aún no hay categorías registradas.
+                                                </div>
+                                            ) : (
+                                                datos.categorias.map((cat) => {
+                                                    const seleccionada = prodCategorias.some(
+                                                        (c) => c.toLowerCase() === cat.nombre?.toLowerCase()
+                                                    );
+                                                    return (
+                                                        <button
+                                                            key={cat.id || cat.nombre}
+                                                            type="button"
+                                                            onClick={() => toggleCategoriaProducto(cat.nombre)}
+                                                            className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
+                                                                seleccionada
+                                                                    ? 'bg-teal-600 text-white shadow-sm'
+                                                                    : 'bg-white text-slate-700 border border-slate-300 hover:border-slate-400'
+                                                            }`}
+                                                        >
+                                                            {seleccionada ? <Check className="w-3.5 h-3.5" /> : <Tag className="w-3.5 h-3.5 text-slate-400" />}
+                                                            <span>{cat.nombre}</span>
+                                                        </button>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
+                                        {prodCategorias.length > 0 && (
+                                            <div className="flex justify-between items-center mt-1">
+                                                <span className="text-[11px] text-teal-700 font-medium">
+                                                    Asignadas: <strong>{prodCategorias.join(', ')}</strong>
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setProdCategorias([])}
+                                                    className="text-[11px] text-slate-500 hover:text-slate-700 underline"
+                                                >
+                                                    Limpiar selección
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="flex min-w-0 flex-col gap-3">
+                                    {/* MODO DE COMPOSICIÓN */}
+                                    <div>
+                                        <span className="text-xs font-bold text-slate-700 block mb-1.5">
+                                            Tipo de producto
+                                        </span>
+                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                            {[
+                                                { id: 'unitario', label: 'Reventa', sub: '1 a 1 Insumo' },
+                                                { id: 'receta', label: 'Receta', sub: 'Insumos' },
+                                                { id: 'combo', label: 'Combo', sub: 'Agrupa' },
+                                                { id: 'libre', label: 'Libre', sub: 'Servicio' }
+                                            ].map((m) => (
+                                                <button
+                                                    key={m.id}
+                                                    type="button"
+                                                    onClick={() => setTipoComposicion(m.id)}
+                                                    className={`p-2 rounded-lg border text-center cursor-pointer transition-all ${
+                                                        tipoComposicion === m.id
+                                                            ? 'border-2 border-teal-600 bg-teal-50 text-slate-900 shadow-sm'
+                                                            : 'border-slate-300 bg-white hover:border-slate-400 text-slate-700'
+                                                    }`}
+                                                >
+                                                    <strong className="text-xs block">{m.label}</strong>
+                                                    <span className="text-[10px] text-slate-500 block mt-0.5">{m.sub}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* CAMPOS ESPECÍFICOS POR TIPO */}
+                                    {tipoComposicion === 'unitario' && (
+                                        <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 flex flex-col gap-2.5">
+                                            <span className="text-xs font-bold text-slate-700">Artículo físico</span>
+                                            <div className="flex gap-3 text-xs">
+                                                <button type="button" onClick={() => setCrearInsumoReventa(false)} className={crearInsumoReventa ? 'text-slate-500 underline' : 'font-bold text-teal-700'}>Usar insumo existente</button>
+                                                <button type="button" onClick={() => setCrearInsumoReventa(true)} className={crearInsumoReventa ? 'font-bold text-teal-700' : 'text-slate-500 underline'}>Crear insumo</button>
+                                            </div>
+                                            {crearInsumoReventa ? (
+                                                <div className="grid grid-cols-2 gap-2.5">
+                                                    <p className="col-span-2 text-xs text-slate-500 m-0">Cada venta descontará 1 unidad base de este insumo.</p>
+                                                    <label className="text-xs text-slate-700 flex flex-col gap-1 col-span-2">Nombre del insumo:
+                                                        <Input required value={nombreInsumoReventa} onChange={(e) => setNombreInsumoReventa(e.target.value)} className="bg-white h-8 text-xs" />
+                                                    </label>
+                                                    <label className="text-xs text-slate-700 flex flex-col gap-1">Stock inicial (unidad base):
+                                                        <Input type="number" step="0.0001" min="0" required value={prodDirectoStockIni} onChange={(e) => setProdDirectoStockIni(e.target.value)} className="bg-white h-8 text-xs" />
+                                                    </label>
+                                                    <label className="text-xs text-slate-700 flex flex-col gap-1">Costo por unidad base (Bs):
+                                                        <Input type="number" step="0.0001" min="0" required value={prodDirectoCostoIni} onChange={(e) => setProdDirectoCostoIni(e.target.value)} className="bg-white h-8 text-xs" />
+                                                    </label>
+                                                    <label className="text-xs text-slate-700 flex flex-col gap-1">Stock de seguridad:
+                                                        <Input type="number" step="0.0001" min="0" value={prodDirectoStockMin} onChange={(e) => setProdDirectoStockMin(e.target.value)} className="bg-white h-8 text-xs" />
+                                                    </label>
+                                                    <label className="text-xs text-slate-700 flex flex-col gap-1">Unidad base:
+                                                        <select value={prodDirectoUnidad} onChange={(e) => setProdDirectoUnidad(e.target.value)} className="w-full h-8 rounded-md border border-slate-300 bg-white px-2.5 text-xs shadow-sm">
+                                                            {OPCIONES_UNIDADES_MEDIDA.map((u) => <option key={u.valor} value={u.valor}>{u.etiqueta}</option>)}
+                                                        </select>
+                                                    </label>
+                                                    {usaVencimiento && <label className="text-xs text-slate-700 flex flex-col gap-1 col-span-2">Vencimiento informativo (opcional):
+                                                        <Input type="date" value={prodDirectoVencimiento} onChange={(e) => setProdDirectoVencimiento(e.target.value)} className="bg-white h-8 text-xs" />
+                                                    </label>}
+                                                </div>
+                                            ) : (
+                                                <label className="text-xs text-slate-700 flex flex-col gap-1">Insumo del inventario:
+                                                    <select required value={insumoUnitarioId} onChange={(e) => setInsumoUnitarioId(e.target.value)} className="w-full h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs shadow-sm">
+                                                        <option value="">-- Elige el artículo físico --</option>
+                                                        {(datos?.insumos || []).map((ins) => <option key={ins.id} value={ins.id}>{ins.nombre} (Stock: {ins.stock_actual} {ins.unidad_medida} | Costo: Bs {Number(ins.costo_por_unidad).toFixed(2)})</option>)}
+                                                    </select>
+                                                    <span className="text-slate-500">Cada venta descontará 1 unidad base del insumo elegido.</span>
+                                                </label>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {tipoComposicion === 'receta' && (
+                                        <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 flex flex-col gap-2">
+                                            <div className="flex justify-between items-center mb-1">
+                                                <span className="text-xs font-bold text-slate-800">
+                                                    Insumos y Materiales de la Receta:
+                                                </span>
+                                                <span className={`text-xs font-bold ${filasReceta.length >= 30 ? 'text-red-600' : 'text-teal-700'}`}>
+                                                    {filasReceta.length} / 30 insumos
+                                                </span>
+                                            </div>
+
+                                            {filasReceta.map((fila, index) => {
+                                                const insSel = (datos?.insumos || []).find((i) => String(i.id) === String(fila.insumoId));
+                                                const unidadAlm = insSel ? insSel.unidad_medida : 'unidades';
+                                                const opcionesComp = obtenerUnidadesCompatibles(unidadAlm);
+                                                return (
+                                                    <div key={index} className="fila-receta">
+                                                        <select
+                                                            required
+                                                            value={fila.insumoId}
+                                                            onChange={(e) => cambiarFilaReceta(index, 'insumoId', e.target.value)}
+                                                            className="h-8 rounded border border-slate-300 bg-white px-1 text-xs"
+                                                        >
+                                                            <option value="">-- Insumo --</option>
+                                                            {(datos?.insumos || []).map((i) => (
+                                                                <option key={i.id} value={i.id}>
+                                                                    {i.nombre} ({i.unidad_medida})
+                                                                </option>
+                                                            ))}
+                                                        </select>
+
+                                                        <Input
+                                                            type="number"
+                                                            step="0.001"
+                                                            min="0.001"
+                                                            required
+                                                            placeholder="Cantidad"
+                                                            value={fila.cantidad}
+                                                            onChange={(e) => cambiarFilaReceta(index, 'cantidad', e.target.value)}
+                                                            className="h-8 text-xs bg-white"
+                                                        />
+
+                                                        <select
+                                                            value={fila.unidadReceta || unidadAlm}
+                                                            onChange={(e) => cambiarFilaReceta(index, 'unidadReceta', e.target.value)}
+                                                            className="h-8 rounded border border-slate-300 bg-white px-1 text-xs"
+                                                        >
+                                                            {opcionesComp.map((o) => (
+                                                                <option key={o.valor} value={o.valor}>{o.etiqueta}</option>
+                                                            ))}
+                                                        </select>
+
+                                                        <AccionFila contenedor={alta} accion="Quitar" objeto={insSel?.nombre || `insumo ${index + 1}`}
+                                                            disabled={filasReceta.length <= 1}
+                                                            onClick={() => quitarFilaReceta(index)} />
+                                                    </div>
+                                                );
+                                            })}
+
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                disabled={filasReceta.length >= 30}
+                                                onClick={agregarFilaReceta}
+                                                className="w-full h-8 border-dashed text-xs text-teal-700 hover:bg-teal-50 font-bold mt-1 gap-1"
+                                            >
+                                                <Plus className="w-3.5 h-3.5" />
+                                                <span>Agregar otro insumo ({filasReceta.length}/30)</span>
+                                            </Button>
+                                        </div>
+                                    )}
+
+                                    {tipoComposicion === 'combo' && (
+                                        <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 flex flex-col gap-3">
+                                            <div className="flex justify-between items-center">
+                                                <span className="text-xs font-bold text-slate-800">
+                                                    Componentes del Combo / Promoción:
+                                                </span>
+                                                <span className="text-xs font-bold text-teal-700">
+                                                    {filasCombo.length} / 20 productos
+                                                </span>
+                                            </div>
+
+                                            {filasCombo.map((fila, index) => (
+                                                <div key={index} className="grid grid-cols-[minmax(0,1fr)_44px] sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_44px] items-center gap-2 [&>*]:min-h-11">
+                                                    <select
+                                                        required
+                                                        value={fila.productoId}
+                                                        onChange={(e) => {
+                                                            const copia = [...filasCombo];
+                                                            copia[index] = { ...copia[index], productoId: e.target.value };
+                                                            setFilasCombo(copia);
+                                                        }}
+                                                        aria-label="Producto del combo"
+                                                        className="col-span-full min-w-0 rounded border border-slate-300 bg-white px-2 text-sm sm:col-span-1"
+                                                    >
+                                                        <option value="">Elige un producto</option>
+                                                        {(datos?.productos || [])
+                                                            .filter((p) => p.tipo_inventario !== 'combo')
+                                                            .map((p) => (
+                                                                 <option key={p.id} value={p.id}>
+                                                                    {p.nombre} (Costo: Bs {Number(p.costo).toFixed(2)})
+                                                                </option>
+                                                            ))}
+                                                    </select>
+
+                                                    <Input
+                                                        type="number"
+                                                        step="1"
+                                                        min="1"
+                                                        required
+                                                        aria-label="Cantidad del producto"
+                                                        placeholder="Cantidad"
+                                                        value={fila.cantidad}
+                                                        onChange={(e) => {
+                                                            const copia = [...filasCombo];
+                                                            copia[index] = { ...copia[index], cantidad: e.target.value };
+                                                            setFilasCombo(copia);
+                                                        }}
+                                                        className="h-8 text-xs bg-white"
+                                                    />
+
+                                                    <AccionFila contenedor={alta} accion="Quitar" objeto={`producto del combo ${index + 1}`}
+                                                        disabled={filasCombo.length <= 1}
+                                                        onClick={() => setFilasCombo(filasCombo.filter((_, i) => i !== index))} />
+                                                </div>
+                                            ))}
+
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                disabled={filasCombo.length >= 20}
+                                                onClick={() => setFilasCombo((prev) => [...prev, { productoId: '', cantidad: '1' }])}
+                                                className="w-full h-8 border-dashed text-xs text-teal-700 hover:bg-teal-50 font-bold gap-1"
+                                            >
+                                                <Plus className="w-3.5 h-3.5" />
+                                                <span>Agregar otro producto al combo ({filasCombo.length}/20)</span>
+                                            </Button>
+
+                                            {/* Modo de Límite */}
+                                            <div className="border-t border-slate-200 pt-2.5">
+                                                <span className="text-xs font-bold text-slate-800 block mb-1.5">
+                                                    Modo de Límite de Venta:
+                                                </span>
+                                                <div className="grid grid-cols-2 gap-2 mb-2">
+                                                    <label className={`flex items-center gap-1.5 p-2 rounded-md border text-xs cursor-pointer ${comboModoLimite === 'sin_limite' ? 'border-teal-600 bg-teal-50 font-bold' : 'border-slate-300 bg-white'}`}>
+                                                        <input
+                                                            type="radio"
+                                                            name="modo_combo"
+                                                            checked={comboModoLimite === 'sin_limite'}
+                                                            onChange={() => setComboModoLimite('sin_limite')}
+                                                        />
+                                                        <span>Sin límite</span>
+                                                    </label>
+                                                    <label className={`flex items-center gap-1.5 p-2 rounded-md border text-xs cursor-pointer ${comboModoLimite === 'cantidad_maxima' ? 'border-teal-600 bg-teal-50 font-bold' : 'border-slate-300 bg-white'}`}>
+                                                        <input
+                                                            type="radio"
+                                                            name="modo_combo"
+                                                            checked={comboModoLimite === 'cantidad_maxima'}
+                                                            onChange={() => setComboModoLimite('cantidad_maxima')}
+                                                        />
+                                                        <span>Cantidad máxima</span>
+                                                    </label>
+                                                </div>
+
+                                                {comboModoLimite === 'cantidad_maxima' && (
+                                                    <label className="text-xs text-slate-700 flex flex-col gap-1">
+                                                        Número máximo de combos a vender:
+                                                        <Input
+                                                            type="number"
+                                                            min="1"
+                                                            step="1"
+                                                            required
+                                                            value={comboCantidadMaxima}
+                                                            onChange={(e) => setComboCantidadMaxima(e.target.value)}
+                                                            className="h-8 text-xs bg-white"
+                                                        />
+                                                    </label>
+                                                )}
+                                            </div>
+
+                                            {/* Vigencia Temporal */}
+                                            <div className="border-t border-slate-200 pt-2.5">
+                                                <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={comboUsaVigencia}
+                                                        onChange={(e) => setComboUsaVigencia(e.target.checked)}
+                                                        className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                                                    />
+                                                    Programar vigencia temporal (Fecha y Hora)
+                                                </label>
+
+                                                {comboUsaVigencia && (
+                                                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                                        <label className="text-[11px] text-slate-600 flex flex-col gap-1">
+                                                            Válido Desde:
+                                                            <Input
+                                                                type="datetime-local"
+                                                                value={comboFechaInicio}
+                                                                onChange={(e) => setComboFechaInicio(e.target.value)}
+                                                                className="h-8 text-xs bg-white"
+                                                            />
+                                                        </label>
+                                                        <label className="text-[11px] text-slate-600 flex flex-col gap-1">
+                                                            Válido Hasta:
+                                                            <Input
+                                                                type="datetime-local"
+                                                                value={comboFechaFin}
+                                                                onChange={(e) => setComboFechaFin(e.target.value)}
+                                                                className="h-8 text-xs bg-white"
+                                                            />
+                                                        </label>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {tipoComposicion === 'libre' && (
+                                        <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs text-slate-600">
+                                            <em>Este producto se registrará como servicio o venta libre sin descontar stock físico del inventario.</em>
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="flex min-w-0 flex-col gap-3 lg:col-span-2">
+                                    {/* Panel de cálculo en vivo */}
+                                    <div className="grid min-w-0 grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-1 rounded-xl bg-teal-50 p-2 text-center [overflow-wrap:anywhere] lg:flex-1">
+                                        <div>
+                                            <div className="text-[10px] text-emerald-800 uppercase font-bold">Costo Calculado</div>
+                                            <div className="text-lg font-bold text-emerald-700">
+                                                Bs {costoEstimado.toFixed(2)}
+                                            </div>
+                                        </div>
+                                        <div className="border-l border-emerald-300 h-8" />
+                                        <div>
+                                            <div className="text-[10px] text-emerald-800 uppercase font-bold">Ganancia Estimada</div>
+                                            <div className={`text-lg font-bold ${gananciaEstimada >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+                                                Bs {gananciaEstimada.toFixed(2)}
+                                            </div>
+                                        </div>
+                                        <div className="border-l border-emerald-300 h-8" />
+                                        <div>
+                                            <div className="text-[10px] text-emerald-800 uppercase font-bold">Margen Comercial</div>
+                                            <div className={`text-lg font-bold ${margenPorcentaje >= 0 ? 'text-teal-700' : 'text-red-700'}`}>
+                                                {margenPorcentaje.toFixed(1)}%
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {errorGuardado && <p role="alert" className="text-sm font-medium text-red-700">{errorGuardado}</p>}
+                                    <Button type="submit" disabled={guardandoProducto} className="accion-principal h-auto max-w-full whitespace-normal px-4 py-2">
+                                        <Save className="w-4 h-4" />
+                                        <span>{guardandoProducto ? 'Guardando…' : 'Guardar producto'}</span>
+                                    </Button>
+                                </div>
+                            </form>
+                        </div>
+                    </dialog>
+
+                    {/* Existencias y reabastecimiento */}
+                    <div className="flex flex-col gap-5">
+                        <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-5">
+                            <h3 className="text-base font-bold text-slate-900 m-0 flex items-center gap-2">
+                                <Layers className="w-4 h-4 text-slate-700" />
+                                <span>Materiales e Insumos en Almacén</span>
+                            </h3>
+                            <div className="max-h-52 overflow-y-auto border border-slate-200 rounded-lg">
+                                <Table className="tabla-adaptable text-xs">
+                                    <TableHeader className="sticky top-0 bg-slate-50">
+                                        <TableRow>
+                                            <TableHead className="font-bold text-slate-900">Insumo</TableHead>
+                                            <TableHead className="font-bold text-slate-900">Stock</TableHead>
+                                            <TableHead className="font-bold text-slate-900">Costo Unit.</TableHead>
+                                            <TableHead className="font-bold text-slate-900">Vencimiento informativo</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {(datos?.insumos || []).length === 0 ? (
+                                            <TableRow>
+                                                <TableCell colSpan="4" className="text-center text-slate-400 py-4">
+                                                    Aún no tienes insumos registrados.
+                                                </TableCell>
+                                            </TableRow>
+                                        ) : (
+                                            (datos?.insumos || []).map((ins) => (
+                                                <FilaAdaptable key={ins.id} tipo="almacen" nombre={ins.nombre}>
+                                                    <TableCell className="font-bold">{ins.nombre}</TableCell>
+                                                    <TableCell>{ins.stock_actual} {ins.unidad_medida}</TableCell>
+                                                    <TableCell>Bs {Number(ins.costo_por_unidad).toFixed(2)}</TableCell>
+                                                    <TableCell>
+                                                        {ins.fecha_vencimiento ? (
+                                                            <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 font-medium text-[10px] whitespace-nowrap">
+                                                                {ins.fecha_vencimiento}
+                                                            </Badge>
+                                                        ) : (
+                                                            <span className="text-slate-400 text-xs italic">-</span>
+                                                        )}
+                                                    </TableCell>
+                                                </FilaAdaptable>
+                                            ))
+                                        )}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => { limpiarAlertas?.(); setSeccionActiva?.('insumos'); }}
+                                className="min-h-11 w-full gap-1.5 rounded-xl text-sm font-medium"
+                            >
+                                <Truck className="w-4 h-4" />
+                                <span>Ir a Reabastecer Insumos</span>
+                            </Button>
+                        </section>
+                    </div>
                 </>
             )}
 
@@ -1697,7 +1673,7 @@ export default function TabCatalogo({
                     productoAEditar={productoAEditar}
                     datos={datos}
                     onClose={() => setProductoAEditar(null)}
-                    cargarTodo={cargarTodo}
+                    cargarTodo={() => cargarTodo?.(undefined, { mostrarCarga: false })}
                     setMensaje={setMensaje}
                     setError={setError}
                     limpiarAlertas={limpiarAlertas}

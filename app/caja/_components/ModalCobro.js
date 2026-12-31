@@ -43,6 +43,15 @@ function diferenciaCentavos(total, parte) {
     }
 }
 
+// Trabajar en centavos evita sugerir un importe insuficiente por redondeo.
+function importesRapidos(requerido) {
+    const siguiente = paso => (Math.floor(requerido / paso) + 1) * paso;
+    const importes = [siguiente(1000), 1000, 2000, 5000, 10000, 20000];
+    if (requerido >= 10000) importes.push(siguiente(5000), siguiente(10000), siguiente(20000));
+    return [...new Set(importes)].filter(valor => Number.isSafeInteger(valor) && valor > requerido)
+        .sort((a, b) => a - b).map(centavos => centavosABolivianos(centavos));
+}
+
 export default function ModalCobro(props) {
     let contextCaja = null;
     try {
@@ -69,7 +78,6 @@ function FormularioCobro({
     descuentoAplicadoNum = 0,
     descuentoInvalido = false,
     totalCarrito = 0,
-    siguienteNumeroFactura = 1,
     onVentaExitosa,
     onError,
     onLimpiarAlertas
@@ -181,7 +189,7 @@ function FormularioCobro({
     const cambioInvalido = usaEfectivo && cambioManual !== null && cambioManual !== '' &&
         leerImporteCentavos(cambioManual) !== cambioCentavos;
     const cambioQueSaleDeCaja = centavosABolivianos(cambioCentavos ?? 0);
-    const cambioVisible = cambioManual ?? (montoRecibido !== '' && !faltaDineroRecibido ? String(cambioQueSaleDeCaja) : '');
+    const cambioVisible = cambioManual ?? (montoRecibido !== '' && !faltaDineroRecibido ? cambioQueSaleDeCaja.toFixed(2) : '');
 
     useEffect(() => {
         setCambioManual(null);
@@ -505,14 +513,14 @@ function FormularioCobro({
                 evento.preventDefault();
                 cancelarCobro();
             }}
-            className="fixed inset-0 m-auto max-h-[92vh] w-[calc(100%_-_2rem)] max-w-[580px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl backdrop:bg-slate-900/60 backdrop:backdrop-blur-xs">
-            <div className="flex max-h-[92vh] flex-col overflow-hidden">
+            className="fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%_-_1.5rem)] max-w-[560px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl backdrop:bg-slate-900/60 backdrop:backdrop-blur-xs">
+            <div className="flex max-h-[calc(92dvh-2px)] flex-col overflow-hidden">
                 {/* Cabecera del Modal */}
-                <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center shrink-0">
+                <div className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3 py-2 sm:px-5">
                     <div>
-                        <h3 id="titulo-modal-cobro" ref={tituloRef} tabIndex={-1} className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <CreditCard className="w-5 h-5 text-sky-600" />
-                            <span>Cobro y Salida de Cambio</span>
+                        <h3 id="titulo-modal-cobro" ref={tituloRef} tabIndex={-1} className="text-base font-semibold text-slate-900 flex items-center gap-2 sm:text-lg">
+                            <CreditCard className="size-5 text-primary" />
+                            <span>Cobrar</span>
                         </h3>
                         <div className="text-xs text-slate-500 mt-0.5">
                             {cajaAbierta ? `Turno #${cajaAbierta.id} • ${cajaAbierta.caja_fisica_nombre || 'Caja Principal'}` : ''}
@@ -523,7 +531,7 @@ function FormularioCobro({
                         data-pos-cancelar-cobro
                         onClick={cancelarCobro}
                         disabled={cierreBloqueado}
-                        className="text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 rounded-md p-1.5 transition-colors cursor-pointer"
+                        className="grid size-11 shrink-0 place-items-center rounded-xl text-slate-600 hover:bg-slate-100"
                         aria-label="Cerrar modal"
                     >
                         <X className="w-5 h-5" />
@@ -531,7 +539,7 @@ function FormularioCobro({
                 </div>
 
                 {/* Contenido / Formulario de Cobro */}
-                <div className="p-4 sm:p-5 overflow-y-auto flex-1 flex flex-col gap-4 text-slate-800">
+                <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3 text-slate-800 sm:gap-3 sm:p-5">
                     {/* Alerta de Error dentro del Modal */}
                     {errorLocal && (
                         <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 text-rose-800 text-sm">
@@ -573,71 +581,264 @@ function FormularioCobro({
                             if (aprobado && !pendiente) supervisor.descartar();
                         }}>
                     <fieldset disabled={guardando || Boolean(sinRespuesta) || enRevision || pendiente || supervisor.estado?.solicitando} className="contents">
-                    {/* CASILLAS SUPERIORES: TOTAL / CAMBIO REACTIVO */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="bg-sky-50/80 border-2 border-sky-500 rounded-xl p-3.5 flex flex-col justify-between">
-                            <div>
-                                <div className="text-xs font-bold text-sky-700 uppercase tracking-wide">
-                                    Total a Cobrar
-                                </div>
-                                <div className="text-2xl font-black text-sky-950 mt-0.5">
-                                    Bs {totalCarrito.toFixed(2)}
-                                </div>
-                            </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#e3f6f4] px-3 py-2 text-teal-950">
+                        <div>
+                            <div className="text-sm font-medium">Total a cobrar</div>
                             {descuentoAplicadoNum > 0 && !descuentoBloqueado && (
-                                <div className="text-xs text-slate-600 mt-1.5 flex items-center gap-1.5 flex-wrap">
-                                    <span>Sub: Bs {subtotalBrutoCarrito.toFixed(2)}</span>
-                                    <span className="text-rose-600 font-semibold bg-rose-100/70 px-1.5 py-0.5 rounded text-[11px]">
-                                        Desc: -Bs {descuentoAplicadoNum.toFixed(2)}
+                                <p className="text-xs">Descuento de Bs {descuentoAplicadoNum.toFixed(2)}</p>
+                            )}
+                        </div>
+                        <strong className="break-all text-2xl font-semibold tabular-nums">Bs {totalCarrito.toFixed(2)}</strong>
+                    </div>
+
+                    {/* Selector de Canal / Método de Pago */}
+                    <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm font-medium text-slate-700 block">
+                                Método de pago
+                            </span>
+                            {/* Apps de comida deshabilitadas en UI */}
+                            {false && habilitaAppsComida && (
+                                <span className="text-[10px] bg-amber-100 text-amber-800 font-semibold px-1.5 py-0.5 rounded">
+                                    Apps de Comida Habilitadas
+                                </span>
+                            )}
+                        </div>
+                        <div className="grid gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200 grid-cols-3">
+                            <button
+                                type="button"
+                                aria-pressed={metodoPago === 'efectivo'}
+                                onClick={() => handleSeleccionarMetodoPago('efectivo')}
+                                className={`min-h-11 px-1 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                                    metodoPago === 'efectivo'
+                                        ? 'bg-white text-primary border border-primary'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                <Banknote className="w-4 h-4 shrink-0" />
+                                <span>Efectivo</span>
+                            </button>
+                            <button
+                                type="button"
+                                aria-pressed={metodoPago === 'qr'}
+                                onClick={() => handleSeleccionarMetodoPago('qr')}
+                                className={`min-h-11 px-1 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                                    metodoPago === 'qr'
+                                        ? 'bg-white text-primary border border-primary'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                <QrCode className="w-4 h-4 shrink-0" />
+                                <span>QR</span>
+                            </button>
+                            <button
+                                type="button"
+                                aria-pressed={metodoPago === 'mixto'}
+                                onClick={() => handleSeleccionarMetodoPago('mixto')}
+                                disabled={totalCentavos < 2}
+                                className={`min-h-11 px-1 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 ${
+                                    metodoPago === 'mixto'
+                                        ? 'bg-white text-primary border border-primary'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                <Split className="w-4 h-4 shrink-0" />
+                                <span>Mixto</span>
+                            </button>
+                            {/* Soporte de Apps de comida conservado pero oculto visualmente */}
+                            {false && habilitaAppsComida && (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSeleccionarMetodoPago('pedidos_ya')}
+                                        className={`min-h-11 px-1 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                                            metodoPago === 'pedidos_ya'
+                                                ? 'bg-red-500 shadow-xs text-white border border-red-600'
+                                                : 'text-red-700 hover:text-red-900 hover:bg-red-50'
+                                        }`}
+                                    >
+                                        <Smartphone className="w-4 h-4 shrink-0" />
+                                        <span>PedidosYa</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSeleccionarMetodoPago('yango')}
+                                        className={`min-h-11 px-1 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                                            metodoPago === 'yango'
+                                                ? 'bg-rose-600 shadow-xs text-white border border-rose-700'
+                                                : 'text-rose-700 hover:text-rose-900 hover:bg-rose-50'
+                                        }`}
+                                    >
+                                        <Bike className="w-4 h-4 shrink-0" />
+                                        <span>Yango</span>
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Desglose de Pago Mixto */}
+                    {metodoPago === 'mixto' && (
+                        <div className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3">
+                            <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                <Split className="w-4 h-4 text-sky-600" />
+                                <span>Desglose de Pago Mixto</span>
+                            </div>
+                            <div className="grid grid-cols-2 items-end gap-2 sm:gap-3">
+                                <label className="text-xs font-semibold text-slate-700 flex flex-col gap-1">
+                                    <span className="flex items-center gap-1">
+                                        <Banknote className="w-3.5 h-3.5 text-emerald-600" />
+                                        <span>Parte en Efectivo (Bs):</span>
                                     </span>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0.01"
+                                        required
+                                        value={montoMixtoEfectivo}
+                                        onChange={(e) => setParteMixtaEditada({ metodo: 'efectivo', valor: e.target.value })}
+                                        className="min-w-0 w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-base font-semibold text-slate-800"
+                                    />
+                                </label>
+                                <label className="text-xs font-semibold text-slate-700 flex flex-col gap-1">
+                                    <span className="flex items-center gap-1">
+                                        <QrCode className="w-3.5 h-3.5 text-sky-600" />
+                                        <span>Parte por QR (Bs):</span>
+                                    </span>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0.01"
+                                        required
+                                        value={montoMixtoQr}
+                                        onChange={(e) => setParteMixtaEditada({ metodo: 'qr', valor: e.target.value })}
+                                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-base font-semibold text-slate-800"
+                                    />
+                                </label>
+                            </div>
+                            <label className="text-xs text-slate-700 flex flex-col gap-1">
+                                <span>N° Ref. / Comprobante QR (Opcional):</span>
+                                <input
+                                    type="text"
+                                    placeholder="Código de transacción bancaria QR..."
+                                    value={referenciaQr}
+                                    onChange={(e) => setReferenciaQr(e.target.value)}
+                                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-sky-400"
+                                />
+                            </label>
+                            {mixtoDescuadrado && totalCarrito > 0 && (
+                                <div className="text-xs font-bold text-rose-600 flex items-center gap-1">
+                                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Ambas porciones deben ser positivas y sumar Bs {totalCarrito.toFixed(2)}.</span>
                                 </div>
                             )}
                         </div>
+                    )}
 
-                        <div className={`border-2 rounded-xl p-3.5 flex flex-col justify-between transition-colors ${
-                            usaEfectivo
-                                ? (faltaDineroRecibido ? 'bg-rose-50/80 border-rose-400' : 'bg-emerald-50/80 border-emerald-500')
-                                : 'bg-slate-50 border-slate-300'
-                        }`}>
-                            <div id="etiqueta-cambio-caja" className={`text-xs font-bold uppercase tracking-wide ${
-                                usaEfectivo
-                                    ? (faltaDineroRecibido ? 'text-rose-700' : 'text-emerald-700')
-                                    : 'text-slate-500'
-                            }`}>
-                                {usaEfectivo
-                                    ? 'Cambio que Sale de Caja (Bs)'
-                                    : (metodoPago === 'qr' ? 'Pago QR (Sin Cambio)' : 'Pago App (Sin Cambio)')}
-                            </div>
-                            {usaEfectivo ? (
+                    {/* Inputs según Método de Pago */}
+                    <div className="grid grid-cols-[1.4fr_1fr] gap-3 items-end">
+                        {usaEfectivo && <>
+                            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
+                                <span>Recibido (Bs, opcional)</span>
                                 <input
                                     type="number"
-                                    aria-labelledby="etiqueta-cambio-caja"
+                                    step="0.01"
+                                    aria-label="Billete Recibido (Opcional):"
+                                    aria-invalid={faltaDineroRecibido}
+                                    placeholder={`Ej. ${montoEfectivoRequerido.toFixed(2)}`}
+                                    value={montoRecibido}
+                                    onChange={(e) => setMontoRecibido(e.target.value)}
+                                    className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base font-semibold aria-invalid:border-rose-500"
+                                />
+                            </label>
+                            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
+                                <span>Cambio (Bs)</span>
+                                <input
+                                    type="number"
+                                    aria-label="Cambio que Sale de Caja (Bs)"
                                     step="0.01"
                                     min="0"
                                     placeholder={cambioQueSaleDeCaja.toFixed(2)}
                                     value={cambioVisible}
                                     onChange={(e) => setCambioManual(e.target.value)}
-                                    className="w-full mt-1 px-3 py-1 text-2xl font-black text-emerald-800 border-2 border-emerald-500 rounded-lg bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-400"
+                                    aria-invalid={cambioInvalido}
+                                    className="min-h-11 w-full rounded-xl border border-teal-200 bg-teal-50 px-2 text-xl font-bold tabular-nums text-teal-900 aria-invalid:border-rose-500 aria-invalid:bg-rose-50"
                                 />
-                            ) : (
-                                <div className="text-2xl font-black text-slate-400 mt-1">
-                                    Bs 0.00
-                                </div>
-                            )}
-                            {cambioInvalido && (
-                                <span className="mt-1 text-xs font-semibold text-rose-700">
-                                    El vuelto debe ser Bs {cambioQueSaleDeCaja.toFixed(2)}.
+                            </label>
+                            <span role="status" className="sr-only">
+                                    {montoRecibido !== '' && !faltaDineroRecibido && !mixtoDescuadrado && !cambioInvalido &&
+                                        `Cambio a entregar Bs ${cambioQueSaleDeCaja.toFixed(2)}`}
                                 </span>
-                            )}
-                        </div>
+                                {faltaDineroRecibido && !mixtoDescuadrado && <p role="alert" className="col-span-full text-sm text-rose-700">
+                                Revisa el importe recibido en efectivo.
+                            </p>}
+                            {cambioInvalido && <p role="alert" className="col-span-full text-sm text-rose-700">
+                                El vuelto debe ser Bs {cambioQueSaleDeCaja.toFixed(2)}.
+                            </p>}
+                        </>}
+
+                        {metodoPago === 'qr' && (
+                            <label className="col-span-full flex flex-col gap-1 text-sm font-medium text-slate-700">
+                                <span>N° Ref. / Comprobante QR:</span>
+                                <input
+                                    type="text"
+                                    placeholder="Ej. 849201"
+                                    value={referenciaQr}
+                                    onChange={(e) => setReferenciaQr(e.target.value)}
+                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-sky-400"
+                                />
+                            </label>
+                        )}
+
+                        {/* Campo de orden externa de apps - Oculto temporalmente */}
+                        {false && (metodoPago === 'pedidos_ya' || metodoPago === 'yango') && (
+                            <label className="col-span-full flex flex-col gap-1 text-sm font-medium text-slate-700">
+                                <span className="flex items-center gap-1.5 text-slate-800">
+                                    <Smartphone className="w-3.5 h-3.5 text-slate-500" />
+                                    <span>N° de Orden / Pedido de la App ({metodoPago === 'pedidos_ya' ? 'PedidosYa' : 'Yango'}, Opcional):</span>
+                                </span>
+                                <input
+                                    type="text"
+                                    placeholder={`Ej. #${metodoPago === 'pedidos_ya' ? 'PY' : 'YA'}-9481`}
+                                    value={referenciaExterna}
+                                    onChange={(e) => setReferenciaExterna(e.target.value)}
+                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-sky-400 font-medium"
+                                />
+                            </label>
+                        )}
                     </div>
+
+                    {/* Botones rápidos de billetes en efectivo */}
+                    {usaEfectivo && efectivoCentavos > 0 && !mixtoDescuadrado && (
+                        <div className="flex flex-wrap gap-1.5 [&>button]:min-w-[5rem] [&>button]:flex-1">
+                            <button
+                                type="button"
+                                onClick={() => setMontoRecibido(String(montoEfectivoRequerido))}
+                                aria-pressed={recibidoCentavos === efectivoCentavos}
+                                className="min-h-11 rounded-xl border border-slate-300 bg-white text-sm font-medium text-teal-800 hover:bg-teal-100 aria-pressed:border-teal-500 aria-pressed:bg-teal-50"
+                            >
+                                Exacto
+                            </button>
+                            {importesRapidos(efectivoCentavos).map((billete) => (
+                                <button
+                                    key={billete}
+                                    type="button"
+                                    onClick={() => setMontoRecibido(String(billete))}
+                                    aria-pressed={Number(montoRecibido) === billete}
+                                    className="min-h-11 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 hover:bg-slate-100 aria-pressed:bg-teal-50 aria-pressed:border-teal-500 aria-pressed:text-teal-900"
+                                >
+                                    Bs {billete}
+                                </button>
+                            ))}
+                        </div>
+                    )}
 
                     {/* Descuento sobre el Ticket */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-                        <label className="text-xs font-bold text-slate-700 flex flex-col gap-1">
+                        <label className="text-sm font-medium text-slate-700 flex flex-col gap-1">
                             <span className="flex items-center gap-1.5">
                                 <Tag className="w-3.5 h-3.5 text-slate-500" />
-                                <span>Descuento Ticket (Bs, Opcional):</span>
+                                <span>Descuento Ticket (Bs, opcional)</span>
                             </span>
                             <input
                                 type="number"
@@ -677,7 +878,7 @@ function FormularioCobro({
                                         Subtotal bruto: <strong className="text-slate-700">Bs {subtotalBrutoCarrito.toFixed(2)}</strong>
                                     </div>
                                     {!esAdministrativo && (
-                                        <div className="text-[11px] text-amber-700 font-medium">
+                                        <div className="text-xs text-slate-600">
                                             Límite cajero: máx. 15% (Bs {maxDescuentoCajero.toFixed(2)})
                                         </div>
                                     )}
@@ -685,218 +886,6 @@ function FormularioCobro({
                             )}
                         </div>
                     </div>
-
-                    {/* Selector de Canal / Método de Pago */}
-                    <div className="space-y-1.5">
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-700 block">
-                                Canal y Método de Pago:
-                            </span>
-                            {/* Apps de comida deshabilitadas en UI */}
-                            {false && habilitaAppsComida && (
-                                <span className="text-[10px] bg-amber-100 text-amber-800 font-semibold px-1.5 py-0.5 rounded">
-                                    Apps de Comida Habilitadas
-                                </span>
-                            )}
-                        </div>
-                        <div className="grid gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200 grid-cols-3">
-                            <button
-                                type="button"
-                                onClick={() => handleSeleccionarMetodoPago('efectivo')}
-                                className={`py-2 px-1.5 text-xs sm:text-sm font-bold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                                    metodoPago === 'efectivo'
-                                        ? 'bg-white shadow-xs text-sky-700 border border-slate-200/80'
-                                        : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                            >
-                                <Banknote className="w-4 h-4 shrink-0" />
-                                <span>Efectivo</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => handleSeleccionarMetodoPago('qr')}
-                                className={`py-2 px-1.5 text-xs sm:text-sm font-bold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                                    metodoPago === 'qr'
-                                        ? 'bg-white shadow-xs text-sky-700 border border-slate-200/80'
-                                        : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                            >
-                                <QrCode className="w-4 h-4 shrink-0" />
-                                <span>QR</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => handleSeleccionarMetodoPago('mixto')}
-                                disabled={totalCentavos < 2}
-                                className={`py-2 px-1.5 text-xs sm:text-sm font-bold rounded-md transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 ${
-                                    metodoPago === 'mixto'
-                                        ? 'bg-white shadow-xs text-sky-700 border border-slate-200/80'
-                                        : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                            >
-                                <Split className="w-4 h-4 shrink-0" />
-                                <span>Mixto</span>
-                            </button>
-                            {/* Soporte de Apps de comida conservado pero oculto visualmente */}
-                            {false && habilitaAppsComida && (
-                                <>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleSeleccionarMetodoPago('pedidos_ya')}
-                                        className={`py-2 px-1.5 text-xs sm:text-sm font-bold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                                            metodoPago === 'pedidos_ya'
-                                                ? 'bg-red-500 shadow-xs text-white border border-red-600'
-                                                : 'text-red-700 hover:text-red-900 hover:bg-red-50'
-                                        }`}
-                                    >
-                                        <Smartphone className="w-4 h-4 shrink-0" />
-                                        <span>PedidosYa</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleSeleccionarMetodoPago('yango')}
-                                        className={`py-2 px-1.5 text-xs sm:text-sm font-bold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                                            metodoPago === 'yango'
-                                                ? 'bg-rose-600 shadow-xs text-white border border-rose-700'
-                                                : 'text-rose-700 hover:text-rose-900 hover:bg-rose-50'
-                                        }`}
-                                    >
-                                        <Bike className="w-4 h-4 shrink-0" />
-                                        <span>Yango</span>
-                                    </button>
-                                </>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Inputs según Método de Pago */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-                        {usaEfectivo && (
-                            <label className="text-xs font-bold text-slate-700 flex flex-col gap-1 sm:col-span-2">
-                                <span>Billete Recibido (Opcional):</span>
-                                <input
-                                    type="number"
-                                    step="0.01"
-                                    placeholder={`Ej. ${montoEfectivoRequerido.toFixed(2)}`}
-                                    value={montoRecibido}
-                                    onChange={(e) => setMontoRecibido(e.target.value)}
-                                    className="w-full px-3 py-2 rounded-lg border-2 border-sky-400 bg-white text-base font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-sky-300"
-                                />
-                            </label>
-                        )}
-
-                        {metodoPago === 'qr' && (
-                            <label className="text-xs font-bold text-slate-700 flex flex-col gap-1 sm:col-span-2">
-                                <span>N° Ref. / Comprobante QR:</span>
-                                <input
-                                    type="text"
-                                    placeholder="Ej. 849201"
-                                    value={referenciaQr}
-                                    onChange={(e) => setReferenciaQr(e.target.value)}
-                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-sky-400"
-                                />
-                            </label>
-                        )}
-
-                        {/* Campo de orden externa de apps - Oculto temporalmente */}
-                        {false && (metodoPago === 'pedidos_ya' || metodoPago === 'yango') && (
-                            <label className="text-xs font-bold text-slate-700 flex flex-col gap-1 sm:col-span-2">
-                                <span className="flex items-center gap-1.5 text-slate-800">
-                                    <Smartphone className="w-3.5 h-3.5 text-slate-500" />
-                                    <span>N° de Orden / Pedido de la App ({metodoPago === 'pedidos_ya' ? 'PedidosYa' : 'Yango'}, Opcional):</span>
-                                </span>
-                                <input
-                                    type="text"
-                                    placeholder={`Ej. #${metodoPago === 'pedidos_ya' ? 'PY' : 'YA'}-9481`}
-                                    value={referenciaExterna}
-                                    onChange={(e) => setReferenciaExterna(e.target.value)}
-                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-sky-400 font-medium"
-                                />
-                            </label>
-                        )}
-                    </div>
-
-                    {/* Botones rápidos de billetes en efectivo */}
-                    {usaEfectivo && efectivoCentavos > 0 && (
-                        <div className="flex gap-1.5 flex-wrap items-center">
-                            <span className="text-xs text-slate-500 font-semibold">Billetes rápidos:</span>
-                            <button
-                                type="button"
-                                onClick={() => setMontoRecibido(String(montoEfectivoRequerido))}
-                                className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-50 border border-sky-200 text-sky-700 hover:bg-sky-100 hover:border-sky-300 transition-colors cursor-pointer shadow-xs"
-                            >
-                                Exacto
-                            </button>
-                            {[10, 20, 50, 100, 200].map((billete) => (
-                                <button
-                                    key={billete}
-                                    type="button"
-                                    onClick={() => setMontoRecibido(String(billete))}
-                                    className="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer shadow-xs"
-                                >
-                                    Bs {billete}
-                                </button>
-                            ))}
-                        </div>
-                    )}
-
-                    {/* Desglose de Pago Mixto */}
-                    {metodoPago === 'mixto' && (
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col gap-3">
-                            <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                                <Split className="w-4 h-4 text-sky-600" />
-                                <span>Desglose de Pago Mixto (Total: Bs {totalCarrito.toFixed(2)})</span>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <label className="text-xs font-semibold text-slate-700 flex flex-col gap-1">
-                                    <span className="flex items-center gap-1">
-                                        <Banknote className="w-3.5 h-3.5 text-emerald-600" />
-                                        <span>Parte en Efectivo (Bs):</span>
-                                    </span>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        min="0.01"
-                                        required
-                                        value={montoMixtoEfectivo}
-                                        onChange={(e) => setParteMixtaEditada({ metodo: 'efectivo', valor: e.target.value })}
-                                        className="w-full px-3 py-2 rounded-lg border-2 border-emerald-500 font-bold text-slate-800 text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-300"
-                                    />
-                                </label>
-                                <label className="text-xs font-semibold text-slate-700 flex flex-col gap-1">
-                                    <span className="flex items-center gap-1">
-                                        <QrCode className="w-3.5 h-3.5 text-sky-600" />
-                                        <span>Parte por QR (Bs):</span>
-                                    </span>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        min="0.01"
-                                        required
-                                        value={montoMixtoQr}
-                                        onChange={(e) => setParteMixtaEditada({ metodo: 'qr', valor: e.target.value })}
-                                        className="w-full px-3 py-2 rounded-lg border-2 border-sky-500 font-bold text-slate-800 text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-sky-300"
-                                    />
-                                </label>
-                            </div>
-                            <label className="text-xs text-slate-700 flex flex-col gap-1">
-                                <span>N° Ref. / Comprobante QR (Opcional):</span>
-                                <input
-                                    type="text"
-                                    placeholder="Código de transacción bancaria QR..."
-                                    value={referenciaQr}
-                                    onChange={(e) => setReferenciaQr(e.target.value)}
-                                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-sky-400"
-                                />
-                            </label>
-                            {mixtoDescuadrado && totalCarrito > 0 && (
-                                <div className="text-xs font-bold text-rose-600 flex items-center gap-1">
-                                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                                    <span>Ambas porciones deben ser positivas y sumar Bs {totalCarrito.toFixed(2)}.</span>
-                                </div>
-                            )}
-                        </div>
-                    )}
 
                     {/* Opción de Despacho / Envío por Mototaxi (Condicionado a habilitación de delivery) */}
                     {habilitaDelivery && metodoPago !== 'pedidos_ya' && metodoPago !== 'yango' && (
@@ -1037,47 +1026,46 @@ function FormularioCobro({
                             {supervisor.estado.venta.claveVenta}.
                         </p>
                     )}
-                    {/* Botones de Acción */}
-                    <div className="flex flex-wrap gap-2.5 pt-2 border-t border-slate-200 justify-end items-center shrink-0">
-                        <button
-                            type="button"
-                            onClick={cancelarCobro}
-                            disabled={cierreBloqueado}
-                            className="px-4 py-2 text-sm font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
-                        >
-                            {enRevision ? 'Dejar en revisión' : 'Cancelar'}
-                        </button>
-                        {(guardando || pendiente || !enRevision) && (
-                        <button
-                            type="submit"
-                            form="venta-pos"
-                            disabled={guardando || !importesValidos || descuentoBloqueado || sinRed}
-                            className="px-5 py-2 text-sm font-bold rounded-lg bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                        >
-                            {guardando ? (
-                                <span>Procesando...</span>
-                            ) : pendiente ? (
-                                <span>Recuperar resultado</span>
-                            ) : sinRespuesta ? (
-                                <span>Reintentar con la misma clave</span>
-                            ) : (
-                                <>
-                                    <CheckCircle2 className="w-4 h-4" />
-                                    <span>
-                                        Confirmar Cobro ({
-                                            metodoPago === 'pedidos_ya'
-                                                ? 'PEDIDOSYA'
-                                                : (metodoPago === 'yango' ? 'YANGO' : metodoPago.toUpperCase())
-                                        })
-                                    </span>
-                                    <ArrowRight className="w-4 h-4" />
-                                </>
-                            )}
-                        </button>
-                        )}
-                    </div>
                     {['admin', 'propietario'].includes(usuario?.rol) && !guardando && !enRevision && (
                         <GestionPinSupervisor sinRed={sinRed} />
+                    )}
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2 border-t border-slate-200 bg-white p-3 sm:justify-end sm:px-5">
+                    <button
+                        type="button"
+                        onClick={cancelarCobro}
+                        disabled={cierreBloqueado}
+                        className="min-h-11 rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+                    >
+                        {enRevision ? 'Dejar en revisión' : 'Cancelar'}
+                    </button>
+                    {(guardando || pendiente || !enRevision) && (
+                    <button
+                        type="submit"
+                        form="venta-pos"
+                        disabled={guardando || !importesValidos || descuentoBloqueado || sinRed}
+                        className="accion-principal flex flex-1 items-center justify-center gap-2 px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {guardando ? (
+                            <span>Procesando...</span>
+                        ) : pendiente ? (
+                            <span>Recuperar resultado</span>
+                        ) : sinRespuesta ? (
+                            <span>Reintentar con la misma clave</span>
+                        ) : (
+                            <>
+                                <CheckCircle2 className="w-4 h-4" />
+                                <span>
+                                    Confirmar Cobro ({
+                                        metodoPago === 'pedidos_ya'
+                                            ? 'PEDIDOSYA'
+                                            : (metodoPago === 'yango' ? 'YANGO' : metodoPago.toUpperCase())
+                                    })
+                                </span>
+                                <ArrowRight className="hidden size-4 sm:block" />
+                            </>
+                        )}
+                    </button>
                     )}
                 </div>
             </div>

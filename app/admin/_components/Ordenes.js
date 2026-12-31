@@ -1,8 +1,10 @@
 'use client';
 
+import AccionFila from '@/components/AccionFila';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import EncabezadoDesplegable from './EncabezadoDesplegable';
 import {
     listarOrdenesAction, obtenerOrdenAction, crearOrdenAction, emitirOrdenAction,
     recibirOrdenAction, cancelarOrdenAction
@@ -54,7 +56,13 @@ function FormularioOrden({ insumos, presentaciones, guardar }) {
                 const disponibles = presentaciones.filter(p => String(p.insumo_id) === fila.insumoId);
                 return (
                     <fieldset key={indice} className="min-w-0 rounded-lg border p-3">
-                        <legend className="px-1 text-sm font-semibold">Línea {indice + 1}</legend>
+                        <legend className="w-full px-1 text-sm font-semibold">
+                            <span className="flex items-center justify-between gap-2">
+                                Línea {indice + 1}
+                                {lineas.length > 1 && <AccionFila accion="Quitar" objeto={`línea ${indice + 1}`}
+                                    onClick={() => setLineas(prev => prev.filter((_, i) => i !== indice))} />}
+                            </span>
+                        </legend>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <Campo etiqueta="Insumo">
                                 <select aria-label="Insumo" required className={estiloSelect} value={fila.insumoId}
@@ -80,8 +88,6 @@ function FormularioOrden({ insumos, presentaciones, guardar }) {
                                     onChange={e => cambiar(indice, { precioAcordado: e.target.value })} />
                             </Campo>
                         </div>
-                        {lineas.length > 1 && <Button type="button" variant="outline" className="mt-2"
-                            onClick={() => setLineas(prev => prev.filter((_, i) => i !== indice))}>Quitar línea {indice + 1}</Button>}
                     </fieldset>
                 );
             })}
@@ -303,15 +309,16 @@ export default function Ordenes({ insumos, presentaciones, cargarTodo }) {
     }
 
     return (
-        <section aria-label="Órdenes de compra a proveedores" className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-xl font-bold text-slate-900">Órdenes de compra a proveedores</h2>
-                <Button type="button" variant="outline" aria-expanded={abierta} disabled={ocupada}
+        <section aria-label="Órdenes de compra a proveedores" className="min-w-0 rounded-xl border border-slate-200 bg-white">
+            <h2>
+                <EncabezadoDesplegable abierto={abierta} disabled={ocupada} aria-controls="contenido-ordenes"
+                    className="border-0 p-3 text-base font-semibold sm:px-5"
                     onClick={() => abierta ? setAbierta(false) : abrir()}>
-                    {abierta ? 'Ocultar órdenes' : 'Consultar órdenes'}
-                </Button>
-            </div>
-            {abierta && <>
+                    {abierta ? 'Ocultar órdenes de compra' : 'Consultar órdenes de compra'}
+                    {pendiente && <span className="block text-sm text-amber-900">Operación pendiente de confirmar</span>}
+                </EncabezadoDesplegable>
+            </h2>
+            <div id="contenido-ordenes" hidden={!abierta} className="panel-desplegable space-y-3 p-3 sm:p-5">
                 <p className="text-sm text-slate-600">La emisión es interna. El envío al proveedor se realiza por separado. El stock y el CPP se actualizan al recibir.</p>
                 {ocupada && <p role="status">Procesando órdenes…</p>}
                 {error && <p role="alert" className="break-words text-sm font-medium text-red-800">{error}</p>}
@@ -335,7 +342,7 @@ export default function Ordenes({ insumos, presentaciones, cargarTodo }) {
                     {nueva && <FormularioOrden insumos={insumos} presentaciones={presentaciones} guardar={datos => operar('crear', datos)} />}
                     {detalle && <DetalleOrden key={detalle.referencia} orden={detalle} operar={operar} />}
                 </fieldset>
-            </>}
+            </div>
         </section>
     );
 }

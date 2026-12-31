@@ -4,6 +4,7 @@ import { useState, useEffect, useEffectEvent, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { CajaProvider, useCaja } from './_context/CajaContext';
+import CargaPanel from '@/components/CargaPanel';
 import LoginCaja from './_components/LoginCaja';
 import AperturaTurno from './_components/AperturaTurno';
 import ModalCobro from './_components/ModalCobro';
@@ -12,7 +13,6 @@ import ModalArqueoCiego from './_components/ModalArqueoCiego';
 import ModalMovimientosEfectivo from './_components/ModalMovimientosEfectivo';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { PasswordInput } from '@/components/ui/password-input';
 import { LogoMarca } from '@/app/admin/_components/Marca';
 import { estiloMarca } from '@/app/admin/_lib/marca';
@@ -25,11 +25,22 @@ import {
     CheckCircle2, 
     AlertCircle, 
     X,
-    Pin,
+    Keyboard,
     Landmark,
     Briefcase,
     KeyRound
 } from 'lucide-react';
+
+function AyudaAtajos({ className }) {
+    return (
+        <div className={`flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 ${className}`}>
+            <span><kbd>Ctrl+Mayús+1</kbd> Buscar</span>
+            <span><kbd>Ctrl+Mayús+2</kbd> Carrito</span>
+            <span><kbd>Ctrl+Mayús+3</kbd> Abrir cobro</span>
+            <span><kbd>Esc</kbd> Cancelar cobro</span>
+        </div>
+    );
+}
 
 const ATAJOS_POS = new Map([
     ['Digit1', '[data-pos-buscar]'],
@@ -57,7 +68,6 @@ function CajaShell({ children }) {
         origenFocoCobro,
         origenFocoModificadores,
         cerrarModalCobro,
-        siguienteNumeroFactura,
         productoParaPersonalizar,
         cerrarModificadores,
         opcionesDeLectura,
@@ -92,57 +102,24 @@ function CajaShell({ children }) {
         totalCarrito
     } = useCaja();
 
-    // Control de Barra Lateral Desplegable (Drawer) con Auto-Ocultado por Inactividad
     const [sidebarAbierto, setSidebarAbierto] = useState(false);
-    const [sidebarFijado, setSidebarFijado] = useState(false);
     const [atajosActivos, setAtajosActivos] = useState(true);
-    const timerCierreSidebarRef = useRef(null);
-    const origenSidebarRef = useRef(null);
-
-    // Referencias y Estado para el Botón de Menú Secundario Semicircular Flotante
     const botonMenuPrincipalRef = useRef(null);
+    const botonCerrarMenuRef = useRef(null);
     const mainContenedorRef = useRef(null);
     const dialogoOpciones = useRef(null);
     useEffect(() => {
         if (opcionesDeLectura) dialogoOpciones.current?.focus();
     }, [opcionesDeLectura, productoParaPersonalizar]);
-    const [mostrarBotonFlotante, setMostrarBotonFlotante] = useState(false);
 
-    const reiniciarTimerCierreAuto = () => {
-        if (timerCierreSidebarRef.current) {
-            clearTimeout(timerCierreSidebarRef.current);
-        }
-        if (sidebarAbierto && !sidebarFijado) {
-            timerCierreSidebarRef.current = setTimeout(() => {
-                setSidebarAbierto(false);
-            }, 4500);
-        }
-    };
-
-    const abrirSidebar = (evento) => {
-        origenSidebarRef.current = evento.currentTarget;
-        setSidebarAbierto(true);
-    };
-
-    const cerrarSidebar = () => {
-        if (timerCierreSidebarRef.current) {
-            clearTimeout(timerCierreSidebarRef.current);
-        }
+    function cerrarSidebar() {
         setSidebarAbierto(false);
-    };
+        requestAnimationFrame(() => botonMenuPrincipalRef.current?.focus());
+    }
 
     useEffect(() => {
-        if (sidebarAbierto && !sidebarFijado) {
-            reiniciarTimerCierreAuto();
-        } else if (timerCierreSidebarRef.current) {
-            clearTimeout(timerCierreSidebarRef.current);
-        }
-        return () => {
-            if (timerCierreSidebarRef.current) {
-                clearTimeout(timerCierreSidebarRef.current);
-            }
-        };
-    }, [sidebarAbierto, sidebarFijado]);
+        if (sidebarAbierto) botonCerrarMenuRef.current?.focus();
+    }, [sidebarAbierto]);
 
     const handleKeyDown = useEffectEvent((evento) => {
         if (evento.defaultPrevented || evento.isComposing || evento.keyCode === 229) return;
@@ -193,7 +170,6 @@ function CajaShell({ children }) {
             } else if (!capaAbierta && sidebarAbierto && !editando) {
                 evento.preventDefault();
                 cerrarSidebar();
-                origenSidebarRef.current?.focus();
             }
             return;
         }
@@ -211,57 +187,7 @@ function CajaShell({ children }) {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [pathname]);
 
-    // Detección reactiva de visibilidad del botón principal de menú
-    // Muestra el botón semicircular flotante en el lateral derecho SOLO cuando el botón principal no se ve en pantalla
-    useEffect(() => {
-        const el = botonMenuPrincipalRef.current;
-        if (!el) return;
-
-        const verificarVisibilidad = () => {
-            if (!botonMenuPrincipalRef.current) return;
-            const rect = botonMenuPrincipalRef.current.getBoundingClientRect();
-            const fueraDePantalla = rect.bottom <= 8 || rect.top >= window.innerHeight;
-            setMostrarBotonFlotante(fueraDePantalla);
-        };
-
-        let observer = null;
-        if (typeof IntersectionObserver !== 'undefined') {
-            observer = new IntersectionObserver(
-                ([entry]) => {
-                    setMostrarBotonFlotante(!entry.isIntersecting);
-                },
-                { threshold: 0.1 }
-            );
-            observer.observe(el);
-        }
-
-        const mainEl = mainContenedorRef.current;
-        window.addEventListener('scroll', verificarVisibilidad, { passive: true });
-        if (mainEl) {
-            mainEl.addEventListener('scroll', verificarVisibilidad, { passive: true });
-        }
-
-        verificarVisibilidad();
-
-        return () => {
-            if (observer) observer.disconnect();
-            window.removeEventListener('scroll', verificarVisibilidad);
-            if (mainEl) {
-                mainEl.removeEventListener('scroll', verificarVisibilidad);
-            }
-        };
-    }, [pathname, usuarioActual]);
-
-    if (cargando) {
-        return (
-            <div className="flex h-screen items-center justify-center bg-slate-100">
-                <div className="flex flex-col items-center gap-3">
-                    <div className="h-8 w-8 animate-spin rounded-full border-4 border-sky-600 border-t-transparent" />
-                    <span className="text-sm font-medium text-slate-600">Cargando módulo de caja...</span>
-                </div>
-            </div>
-        );
-    }
+    if (cargando) return <CargaPanel>Cargando módulo de caja...</CargaPanel>;
 
     // 1. Pantalla de inicio de sesión si no hay operador autenticado
     if (!usuarioActual) {
@@ -284,7 +210,7 @@ function CajaShell({ children }) {
 
     return (
         <div
-            className="min-h-screen bg-slate-100 text-slate-900 font-sans relative flex flex-col"
+            className="operacion relative flex h-dvh flex-col"
             style={estiloMarca(configuracionNegocio)}
         >
             {/* BACKDROP SEMITRANSPARENTE */}
@@ -296,155 +222,40 @@ function CajaShell({ children }) {
                 />
             )}
 
-            {/* BARRA LATERAL IZQUIERDA (DRAWER RETRÁCTIL CON AUTO-OCULTADO INTELIGENTE) */}
             <aside
-                inert={!sidebarAbierto}
-                onMouseMove={reiniciarTimerCierreAuto}
-                onMouseEnter={reiniciarTimerCierreAuto}
-                onTouchStart={reiniciarTimerCierreAuto}
-                onKeyDown={reiniciarTimerCierreAuto}
-                className={`fixed top-0 bottom-0 left-0 z-50 w-72 max-w-[85vw] bg-slate-900 text-slate-100 flex flex-col justify-between shadow-2xl border-r border-slate-800 transition-transform duration-300 ease-in-out ${
-                    sidebarAbierto ? 'translate-x-0' : '-translate-x-full pointer-events-none'
-                }`}
+                hidden={!sidebarAbierto}
+                className="menu-caja fixed inset-y-0 left-0 z-50 w-80 max-w-[92vw] overflow-y-auto border-r border-slate-200 bg-white p-2 shadow-xl"
                 aria-label="Menú principal de caja"
             >
-                <div className="flex flex-col flex-1 min-h-0">
-                    {/* Header del Negocio y Botón Cerrar */}
-                    <div className="p-4 border-b border-slate-800 flex items-center justify-between gap-2">
+                <div className="flex min-h-full flex-col">
+                    <div className="mb-3 flex items-center gap-2 border-b p-3">
+                        <LogoMarca valor={configuracionNegocio?.logo_url} />
                         <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                                <LogoMarca valor={configuracionNegocio?.logo_url} />
-                                <h2 className="font-bold text-sm tracking-tight text-white truncate">
-                                    {configuracionNegocio?.nombre_negocio || 'Módulo de Caja'}
-                                </h2>
-                            </div>
-                            <div className="text-[11px] font-medium text-sky-400 mt-0.5 truncate">
-                                {configuracionNegocio?.modalidad_nombre || 'Terminal de Ventas POS'}
-                            </div>
-                            <div className="text-[11px] mt-1">
-                                {cajaAbierta ? (
-                                    <span className="inline-flex items-center text-emerald-400 font-medium">
-                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 mr-1.5 animate-pulse" />
-                                        [{cajaAbierta.caja_fisica_nombre || 'Caja Principal'}] Turno #{cajaAbierta.id}
-                                    </span>
-                                ) : (
-                                    <span className="inline-flex items-center text-rose-400 font-medium">
-                                        <span className="h-1.5 w-1.5 rounded-full bg-rose-400 mr-1.5" />
-                                        Sin turno abierto
-                                    </span>
-                                )}
-                            </div>
+                            <h2 className="truncate text-sm font-semibold">
+                                {configuracionNegocio?.nombre_negocio || 'Módulo de Caja'}
+                            </h2>
+                            <p className="text-xs text-slate-600">
+                                {cajaAbierta
+                                    ? `Turno #${cajaAbierta.id} · ${cajaAbierta.caja_fisica_nombre || 'Caja Principal'}`
+                                    : 'Sin turno abierto'}
+                            </p>
                         </div>
-                        <button
-                            type="button"
-                            onClick={cerrarSidebar}
-                            className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-                            title="Cerrar menú (Esc)"
-                        >
-                            <X className="w-4 h-4" />
+                        <button type="button" ref={botonCerrarMenuRef} onClick={cerrarSidebar}
+                            className="grid size-11 place-items-center rounded-xl hover:bg-slate-100" title="Cerrar menú (Esc)">
+                            <X className="size-5" />
                         </button>
-                    </div>
-
-                    {/* Indicador de Auto-Ocultado e Interruptor de Fijar */}
-                    <div className="px-3.5 py-1.5 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between text-[11px]">
-                        <span className="text-slate-400 flex items-center gap-1.5">
-                            <span className={`h-2 w-2 rounded-full ${sidebarFijado ? 'bg-amber-400' : 'bg-emerald-400 animate-pulse'}`} />
-                            {sidebarFijado ? 'Fijo en pantalla' : 'Auto-ocultado (4s)'}
-                        </span>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setSidebarFijado(!sidebarFijado);
-                                if (sidebarFijado) {
-                                    reiniciarTimerCierreAuto();
-                                } else if (timerCierreSidebarRef.current) {
-                                    clearTimeout(timerCierreSidebarRef.current);
-                                }
-                            }}
-                            className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
-                                sidebarFijado
-                                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                                    : 'bg-slate-800 text-slate-300 hover:text-white'
-                            }`}
-                            title={sidebarFijado ? 'Cambiar a modo auto-ocultable' : 'Fijar para que no se cierre solo'}
-                        >
-                            <Pin className="w-3 h-3" />
-                            <span>{sidebarFijado ? 'Fijado' : 'Fijar'}</span>
-                        </button>
-                    </div>
-
-                    {/* Datos del Operador */}
-                    <div className="p-3 bg-slate-950/50 border-b border-slate-800 text-xs">
-                        <div className="text-slate-400 text-[11px]">Operador activo:</div>
-                        <div className="flex items-center justify-between mt-1">
-                            <span className="font-bold text-amber-400 text-sm truncate">{usuarioActual.nombre}</span>
-                            <Badge variant="secondary" className="bg-slate-800 text-slate-300 text-[10px] px-2 py-0.5 font-semibold">
-                                {usuarioActual.rol === 'propietario' ? 'Propietario(a)' : usuarioActual.rol === 'admin' ? 'Administrador' : usuarioActual.rol === 'developer' ? 'Desarrollador' : 'Cajero'}
-                            </Badge>
-                        </div>
-
-                        <div className="flex gap-2 mt-2.5">
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                className="h-7 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex-1 flex items-center justify-center gap-1 cursor-pointer"
-                                onClick={() => setMostrarFormPin(!mostrarFormPin)}
-                            >
-                                <KeyRound className="w-3 h-3" />
-                                <span>Cambiar PIN</span>
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="destructive"
-                                size="sm"
-                                className="h-7 text-xs bg-slate-700 hover:bg-rose-700 text-white flex-1 cursor-pointer"
-                                onClick={cerrarSesion}
-                            >
-                                Salir
-                            </Button>
-                        </div>
-
-                        {mostrarFormPin && (
-                            <form onSubmit={handleCambiarMiPin} className="mt-2.5 flex flex-col gap-2 p-2 bg-slate-900 rounded border border-slate-800">
-                                <PasswordInput
-                                    placeholder="PIN actual"
-                                    required
-                                    value={pinActualCajero}
-                                    onChange={(e) => setPinActualCajero(e.target.value)}
-                                    className="h-8 text-xs bg-slate-950 border-slate-700 text-white placeholder-slate-500"
-                                    toggleClassName="text-slate-400 hover:text-slate-200"
-                                />
-                                <PasswordInput
-                                    placeholder="Nuevo PIN"
-                                    required
-                                    value={nuevoPinCajero}
-                                    onChange={(e) => setNuevoPinCajero(e.target.value)}
-                                    className="h-8 text-xs bg-slate-950 border-slate-700 text-white placeholder-slate-500"
-                                    toggleClassName="text-slate-400 hover:text-slate-200"
-                                />
-                                <Button type="submit" size="sm" className="h-8 text-xs bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">
-                                    Guardar PIN
-                                </Button>
-                            </form>
-                        )}
                     </div>
 
                     {/* Menú de Navegación Lateral y Acciones de Caja */}
-                    <nav className="p-2 space-y-1 overflow-y-auto flex-1" role="tablist" aria-label="Opciones de caja">
+                    <nav className="mb-6 space-y-1" aria-label="Opciones de caja">
                         <Link
-                            href="/caja/pos"
+                            href="/caja/pos" aria-current={esRutaPos ? "page" : undefined}
                             onClick={() => {
                                 limpiarAlertas();
-                                if (!sidebarFijado) cerrarSidebar();
+                                cerrarSidebar();
                             }}
-                            className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium transition-all text-left cursor-pointer ${
-                                esRutaPos
-                                    ? 'bg-sky-600 text-white font-semibold shadow-sm'
-                                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                            }`}
                         >
-                            <ShoppingCart className={`w-4 h-4 shrink-0 ${esRutaPos ? 'text-white' : 'text-slate-400'}`} />
+                            <ShoppingCart className="size-5 shrink-0" />
                             <span className="truncate">1. Punto de Venta (Cobrar)</span>
                         </Link>
 
@@ -453,83 +264,137 @@ function CajaShell({ children }) {
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        if (!sidebarFijado) cerrarSidebar();
+                                        cerrarSidebar();
                                         abrirModalMovimientos('ingreso');
                                     }}
-                                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium text-left text-slate-300 hover:bg-slate-800 hover:text-white transition-all cursor-pointer"
                                 >
-                                    <ArrowDownCircle className="w-4 h-4 shrink-0 text-emerald-400" />
+                                    <ArrowDownCircle className="size-5 shrink-0" />
                                     <span className="truncate">2. Ingresar Efectivo / Sencillo</span>
                                 </button>
 
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        if (!sidebarFijado) cerrarSidebar();
+                                        cerrarSidebar();
                                         abrirModalMovimientos('egreso');
                                     }}
-                                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium text-left text-slate-300 hover:bg-slate-800 hover:text-white transition-all cursor-pointer"
                                 >
-                                    <ArrowUpCircle className="w-4 h-4 shrink-0 text-rose-400" />
+                                    <ArrowUpCircle className="size-5 shrink-0" />
                                     <span className="truncate">3. Registrar Egreso</span>
                                 </button>
 
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        if (!sidebarFijado) cerrarSidebar();
+                                        cerrarSidebar();
                                         abrirModalArqueo();
                                     }}
-                                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium text-left text-slate-300 hover:bg-slate-800 hover:text-white transition-all cursor-pointer"
                                 >
-                                    <Lock className="w-4 h-4 shrink-0 text-amber-400" />
+                                    <Lock className="size-5 shrink-0" />
                                     <span className="truncate">4. Cerrar Turno (Arqueo)</span>
                                 </button>
 
                                 <Link
-                                    href="/caja/movimientos"
+                                    href="/caja/movimientos" aria-current={esRutaMovimientos ? "page" : undefined}
                                     onClick={() => {
                                         limpiarAlertas();
-                                        if (!sidebarFijado) cerrarSidebar();
+                                        cerrarSidebar();
                                     }}
-                                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium transition-all text-left cursor-pointer ${
-                                        esRutaMovimientos
-                                            ? 'bg-sky-600 text-white font-semibold shadow-sm'
-                                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                                    }`}
                                 >
-                                    <ReceiptText className={`w-4 h-4 shrink-0 ${esRutaMovimientos ? 'text-white' : 'text-sky-400'}`} />
+                                    <ReceiptText className="size-5 shrink-0" />
                                     <span className="truncate">5. Historial del Turno</span>
                                 </Link>
                             </>
                         )}
                     </nav>
-                </div>
 
-                {/* Accesos Rápidos Inferiores */}
-                <div className="p-3 border-t border-slate-800 space-y-2 shrink-0">
-                    <Button asChild variant="default" className="w-full h-9 bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-sm cursor-pointer">
-                        <Link href="/admin">
-                            <Landmark className="w-3.5 h-3.5 mr-1.5" />
-                            Ir a Panel Admin &rarr;
+                    {pathname === '/caja/pos' && cajaAbierta && (
+                        <div className="mb-3 space-y-2 px-3 sm:hidden">
+                            <p className="text-sm font-semibold">Atajos de venta</p>
+                            <AyudaAtajos className="flex flex-col" />
+                        </div>
+                    )}
+
+                    {/* Datos del operador */}
+                    <div className="mt-auto border-t p-3">
+                        <p className="truncate text-sm font-semibold">{usuarioActual.nombre}</p>
+                        <p className="text-xs text-slate-600">
+                            {usuarioActual.rol === 'propietario' ? 'Propietario(a)' : usuarioActual.rol === 'admin' ? 'Administrador' : usuarioActual.rol === 'developer' ? 'Desarrollador' : 'Cajero'}
+                        </p>
+                        <div className="flex gap-2 mt-2.5">
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                className="h-11 flex-1 rounded-xl bg-slate-100 text-sm text-slate-700 hover:bg-slate-200"
+                                aria-expanded={mostrarFormPin}
+                                onClick={() => setMostrarFormPin(!mostrarFormPin)}
+                            >
+                                <KeyRound className="w-3 h-3" />
+                                <span>Cambiar PIN</span>
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-11 flex-1 rounded-xl text-sm hover:bg-rose-50 hover:text-rose-800"
+                                onClick={() => {
+                                    setSidebarAbierto(false);
+                                    cerrarSesion();
+                                }}
+                            >
+                                Salir
+                            </Button>
+                        </div>
+
+                        {mostrarFormPin && (
+                            <form onSubmit={handleCambiarMiPin} className="mt-3 flex flex-col gap-2">
+                                <PasswordInput
+                                    aria-label="PIN actual"
+                                    placeholder="PIN actual"
+                                    required
+                                    value={pinActualCajero}
+                                    onChange={(e) => setPinActualCajero(e.target.value)}
+                                    className="h-11 rounded-xl bg-white text-base"
+                                />
+                                <PasswordInput
+                                    aria-label="Nuevo PIN"
+                                    placeholder="Nuevo PIN"
+                                    required
+                                    value={nuevoPinCajero}
+                                    onChange={(e) => setNuevoPinCajero(e.target.value)}
+                                    className="h-11 rounded-xl bg-white text-base"
+                                />
+                                {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
+                                <Button type="submit" size="sm" className="accion-principal">
+                                    Guardar PIN
+                                </Button>
+                            </form>
+                        )}
+                    </div>
+
+                    <div className="space-y-2 px-3 pb-3 text-sm font-medium">
+                        <Link href="/admin" className="flex min-h-11 items-center justify-center gap-2 rounded-xl border hover:bg-slate-50">
+                            <Landmark className="size-4" /> Ir a Panel Admin
                         </Link>
-                    </Button>
-                    <Button asChild variant="outline" className="w-full h-8 border-slate-700 bg-slate-950/60 hover:bg-slate-800 text-slate-300 hover:text-white text-xs cursor-pointer">
-                        <Link href="/">Menú Principal</Link>
-                    </Button>
+                        <Link href="/" className="flex min-h-11 items-center justify-center rounded-xl text-primary hover:bg-slate-50">
+                            Menú Principal
+                        </Link>
+                    </div>
                 </div>
             </aside>
 
             {/* ÁREA PRINCIPAL DERECHA */}
-            <main ref={mainContenedorRef} className="flex-1 flex flex-col min-w-0 w-full overflow-y-auto">
+            <main ref={mainContenedorRef} inert={sidebarAbierto} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
                 {/* BARRA SUPERIOR LIMPIA CON BOTÓN DE MENÚ (3 LÍNEAS) */}
-                <header className="marca-acento bg-white border-b border-slate-200 px-4 sm:px-6 py-2.5 sticky top-0 z-30 shadow-xs">
+                <header className="marca-acento sticky top-0 z-30 border-b border-slate-200 bg-white px-3 py-2.5 sm:px-5">
                     <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                             <button
                                 ref={botonMenuPrincipalRef}
                                 type="button"
-                                onClick={abrirSidebar}
+                                onClick={() => setSidebarAbierto(true)}
+                                aria-expanded={sidebarAbierto}
                                 aria-label="Abrir menú de navegación"
                                 className="marca-secundaria marca-enlace inline-flex min-h-11 min-w-11 items-center justify-center gap-2 px-3 py-2 rounded-lg shadow-xs cursor-pointer shrink-0"
                                 title="Abrir menú lateral (3 líneas)"
@@ -542,43 +407,32 @@ function CajaShell({ children }) {
                                 <span className="text-xs font-semibold hidden sm:inline">Menú</span>
                             </button>
 
-                            {/* Título de la sección activa */}
                             <div className="min-w-0">
-                                <div className="flex items-center gap-2">
-                                    <span className="shrink-0">
-                                        {esRutaMovimientos ? (
-                                            <ReceiptText className="w-5 h-5 text-slate-700" />
-                                        ) : (
-                                            <ShoppingCart className="w-5 h-5 text-slate-700" />
-                                        )}
-                                    </span>
-                                    <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-tight truncate">
-                                        {esRutaMovimientos ? 'Historial y Movimientos del Turno' : 'Punto de Venta POS'}
-                                    </h1>
-                                </div>
-                                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 truncate">
-                                    {configuracionNegocio?.nombre_negocio || 'Módulo de Caja'} &bull; {cajaAbierta ? `Turno #${cajaAbierta.id} (${cajaAbierta.caja_fisica_nombre || 'Caja Principal'})` : 'Sin turno activo'}
+                                <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">
+                                    <span className="min-[380px]:hidden">{esRutaMovimientos ? 'Historial' : 'Caja'}</span>
+                                    <span className="hidden min-[380px]:inline">{esRutaMovimientos ? 'Historial del turno' : 'Punto de venta'}</span>
+                                </h1>
+                                <p className="truncate text-xs text-slate-600">
+                                    {configuracionNegocio?.nombre_negocio || 'Módulo de Caja'}
                                 </p>
                             </div>
                         </div>
 
                         {/* Accesos e Indicadores Rápidos */}
                         <div className="flex items-center gap-2 shrink-0">
-                            {cajaAbierta ? (
-                                <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800 font-medium">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                    <span className="font-semibold hidden sm:inline">Turno #{cajaAbierta.id}</span>
-                                    <span className="font-semibold sm:hidden">#{cajaAbierta.id}</span>
+                            <div className="text-right text-xs text-slate-600">
+                                <div className="flex items-center justify-end gap-2 font-semibold text-slate-800">
+                                    <span className={cajaAbierta ? 'size-2 rounded-full bg-primary' : 'size-2 rounded-full bg-slate-400'} />
+                                    <span className="max-w-[42vw] truncate">
+                                        {cajaAbierta ? `Turno #${cajaAbierta.id} (${cajaAbierta.caja_fisica_nombre || 'Caja Principal'})` : 'Sin turno'}
+                                    </span>
                                 </div>
-                            ) : (
-                                <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs text-rose-800 font-medium">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-                                    <span className="font-semibold hidden sm:inline">Sin turno</span>
-                                    <span className="font-semibold sm:hidden">Cerrado</span>
-                                </div>
-                            )}
-
-                            <Button asChild variant="outline" size="sm" className="h-8 border-slate-300 text-xs text-slate-700 hover:bg-slate-100 hidden md:inline-flex">
+                                <p className="mt-1">
+                                    {usuarioActual.sedeId ? 'Sede #' + usuarioActual.sedeId : 'Sede única'}
+                                    {usuarioActual.deviceId && ' · Terminal #' + usuarioActual.deviceId}
+                                </p>
+                            </div>
+                            <Button asChild variant="outline" size="sm" className="min-h-11 rounded-xl border-slate-300 px-3 text-sm text-slate-700 hover:bg-slate-100 hidden md:inline-flex">
                                 <Link href="/admin">
                                     <Briefcase className="w-3.5 h-3.5 mr-1" />
                                     Panel Admin
@@ -586,29 +440,9 @@ function CajaShell({ children }) {
                             </Button>
                         </div>
                     </div>
-                    <p className="mt-1 break-words text-xs font-semibold text-slate-700">
-                        {usuarioActual.sedeId ? `Sede #${usuarioActual.sedeId}` : 'Sede única'}
-                        {usuarioActual.deviceId && ` · Terminal #${usuarioActual.deviceId}`}
-                    </p>
                 </header>
 
-                {/* CONTENIDO PRINCIPAL */}
-                <div className="p-4 sm:p-6 flex-1">
-                    {pathname === '/caja/pos' && cajaAbierta && (
-                        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
-                            <label className="inline-flex min-h-8 items-center gap-2 font-semibold">
-                                <input type="checkbox" checked={atajosActivos} onChange={(evento) => setAtajosActivos(evento.target.checked)}
-                                    aria-describedby="ayuda-atajos-pos" />
-                                Atajos de venta
-                            </label>
-                            <div id="ayuda-atajos-pos" className="flex flex-wrap gap-x-4 gap-y-1">
-                                <span><kbd>Ctrl+Mayús+1</kbd> Buscar</span>
-                                <span><kbd>Ctrl+Mayús+2</kbd> Carrito</span>
-                                <span><kbd>Ctrl+Mayús+3</kbd> Abrir cobro</span>
-                                <span><kbd>Esc</kbd> Cancelar cobro</span>
-                            </div>
-                        </div>
-                    )}
+                <div className={`mx-auto w-full min-w-0 flex-1 p-3 sm:p-5 ${esRutaMovimientos ? 'max-w-6xl' : 'max-w-[1680px]'}`}>
                     {error && (
                         <div className="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 p-4 text-xs sm:text-sm text-red-800 shadow-xs">
                             <div className="flex items-center gap-2">
@@ -623,12 +457,12 @@ function CajaShell({ children }) {
                     )}
 
                     {mensaje && (
-                        <div className="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs sm:text-sm text-emerald-800 shadow-xs">
+                        <div role="status" className="aviso-exito flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                                 <span>{mensaje}</span>
                             </div>
-                            <Button variant="ghost" size="sm" onClick={limpiarAlertas} className="h-6 w-6 p-0 text-emerald-800 hover:bg-emerald-100 cursor-pointer">
+                            <Button variant="ghost" size="sm" onClick={() => setMensaje(null)} aria-label="Cerrar aviso" className="size-11 shrink-0 p-0 text-emerald-800 hover:bg-emerald-100 cursor-pointer">
                                 <X className="w-3.5 h-3.5" />
                             </Button>
                         </div>
@@ -665,6 +499,16 @@ function CajaShell({ children }) {
                         children
                     )}
 
+                    {pathname === '/caja/pos' && cajaAbierta && (
+                        <div className="mt-2 flex flex-wrap items-center gap-x-4 px-1 text-xs text-slate-600">
+                            <label className="inline-flex min-h-8 items-center gap-2 font-semibold">
+                                <input type="checkbox" checked={atajosActivos} onChange={(evento) => setAtajosActivos(evento.target.checked)}
+                                    aria-description="Ctrl+Mayús+1 buscar, 2 carrito, 3 abrir cobro. Escape para cancelar." />
+                                <Keyboard className="size-4" /> Atajos de venta
+                            </label>
+                            <AyudaAtajos className="hidden sm:flex" />
+                        </div>
+                    )}
                     {/* MODALES GLOBALES DEL FLUJO DE CAJA */}
                     <ModalCobro
                         isOpen={mostrarModalCobro}
@@ -680,7 +524,6 @@ function CajaShell({ children }) {
                         descuentoAplicadoNum={descuentoAplicadoNum}
                         descuentoInvalido={descuentoInvalido}
                         totalCarrito={totalCarrito}
-                        siguienteNumeroFactura={siguienteNumeroFactura}
                         onVentaExitosa={handleVentaExitosa}
                         onError={setError}
                         onLimpiarAlertas={limpiarAlertas}
@@ -725,25 +568,6 @@ function CajaShell({ children }) {
                 </div>
             </main>
 
-            {/* BOTÓN SECUNDARIO: SEMICÍRCULO ESTÁTICO EN EL COSTADO DERECHO */}
-            {/* Se muestra únicamente cuando el usuario hace scroll hacia abajo y el primer botón deja de verse */}
-            <button
-                type="button"
-                onClick={abrirSidebar}
-                aria-label="Abrir menú de opciones de caja"
-                title="Abrir menú de caja"
-                className={`fixed right-0 top-1/2 -translate-y-1/2 z-40 h-14 w-8 sm:h-16 sm:w-10 rounded-l-full bg-slate-900/90 hover:bg-slate-900 active:scale-95 text-white border-y border-l border-slate-700/80 shadow-2xl backdrop-blur-xs flex items-center justify-center pl-1 cursor-pointer transition-all duration-300 ease-out group ${
-                    mostrarBotonFlotante && !sidebarAbierto
-                        ? 'translate-x-0 opacity-100 pointer-events-auto'
-                        : 'translate-x-full opacity-0 pointer-events-none'
-                }`}
-            >
-                <span className="flex flex-col gap-1 w-3.5 h-3 justify-center items-center">
-                    <span className="w-3.5 h-0.5 bg-slate-200 rounded-full group-hover:bg-amber-400 group-hover:w-4 transition-all" />
-                    <span className="w-3.5 h-0.5 bg-slate-200 rounded-full group-hover:bg-amber-400 group-hover:w-4 transition-all" />
-                    <span className="w-3.5 h-0.5 bg-slate-200 rounded-full group-hover:bg-amber-400 group-hover:w-4 transition-all" />
-                </span>
-            </button>
         </div>
     );
 }

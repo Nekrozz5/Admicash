@@ -1,5 +1,7 @@
 'use client';
 
+import { useRef } from 'react';
+import { Store } from 'lucide-react';
 import { useCajaContext } from '../_context/CajaContext';
 import CatalogoProductos from '../_components/CatalogoProductos';
 import Barras from '../_components/Barras';
@@ -10,6 +12,7 @@ import Mesas from '../_components/Mesas';
 import Retiro from '../_components/Retiro';
 
 export default function PosPage() {
+    const catalogoRef = useRef(null);
     const {
         cajaAbierta,
         usuarioActual,
@@ -56,27 +59,32 @@ export default function PosPage() {
     }
 
     return (
-        <div data-pos className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-            {ambitoTicket && ['user', 'admin', 'propietario'].includes(usuarioActual.rol) && (
-                <div key={ambitoTicket} className="xl:col-span-12 flex flex-wrap gap-2">
-                    <Mesas />
-                    <Retiro />
+        <div data-pos className="venta grid items-start gap-4">
+            <section ref={catalogoRef} tabIndex={-1} className="min-w-0 scroll-mt-20 space-y-3" aria-label="Productos y pedidos">
+                {ambitoTicket && ['user', 'admin', 'propietario'].includes(usuarioActual.rol) && (
+                    <div key={ambitoTicket} className="canales-venta flex flex-wrap items-center gap-1">
+                        <span className="hidden min-h-11 items-center gap-2 rounded-xl bg-[#dff3f1] px-4 text-sm font-semibold text-teal-900 sm:inline-flex">
+                            <Store className="size-4" /> Mostrador
+                        </span>
+                        <Mesas />
+                        <Retiro />
+                    </div>
+                )}
+                <div className="min-w-0" inert={ventasEnEspera.ocupado || posOcupado}>
+                    <CatalogoProductos
+                        key={claveFavoritos}
+                        claveFavoritos={claveFavoritos}
+                        catalogoConfirmado={catalogoConfirmado}
+                        captura={<Barras key={ambitoTicket} />}
+                        productos={productos}
+                        categorias={categorias}
+                        carrito={carrito}
+                        onSeleccionarProducto={handleSeleccionarProducto}
+                    />
                 </div>
-            )}
-            <div className="min-w-0 xl:col-span-7 2xl:col-span-8" inert={ventasEnEspera.ocupado || posOcupado}>
-                <CatalogoProductos
-                    key={claveFavoritos}
-                    claveFavoritos={claveFavoritos}
-                    catalogoConfirmado={catalogoConfirmado}
-                    captura={<Barras key={ambitoTicket} />}
-                    productos={productos}
-                    categorias={categorias}
-                    carrito={carrito}
-                    onSeleccionarProducto={handleSeleccionarProducto}
-                />
-            </div>
+            </section>
 
-            <div className="xl:col-span-5 2xl:col-span-4 sticky top-4">
+            <div className="pedido min-w-0">
                 <CarritoVenta
                     key={ambitoTicket}
                     carrito={carrito}
@@ -91,6 +99,10 @@ export default function PosPage() {
                     descuentoInvalido={descuentoInvalido}
                     totalCarrito={totalCarrito}
                     onAbrirCobro={abrirModalCobro}
+                    onVolverCatalogo={() => {
+                        catalogoRef.current?.focus({ preventScroll: true });
+                        catalogoRef.current?.scrollIntoView({ block: 'start' });
+                    }}
                     bloqueado={ventasEnEspera.ocupado || posOcupado ||
                         Boolean(ventasEnEspera.activo?.perdido || ventasEnEspera.activo?.cobrado)}
                     pedidoRecuperado={ventasEnEspera.activo}

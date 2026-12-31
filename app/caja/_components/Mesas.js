@@ -1,5 +1,6 @@
 'use client';
 
+import { Utensils } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { cobrarMesaAction, crearMesaAction, guardarCuentaMesaAction, listarMesasAction } from '@/server/actions/mesas.actions';
 import { trasladarMesaAction } from '@/server/actions/traslados.actions';
@@ -445,24 +446,24 @@ export default function Mesas() {
     }
 
     return <div className="col-span-full flex flex-wrap items-center gap-3">
-        <button className={principal} onClick={abrir} disabled={posOcupado || ventasEnEspera.ocupado || !conectado}>
-            Mesas
+        <button className="canal-venta" onClick={abrir} disabled={posOcupado || ventasEnEspera.ocupado || !conectado}>
+            <Utensils className="size-4" /> Mesas
         </button>
-        <span className="text-sm">{conectado ? 'Cuentas compartidas del negocio' : 'Las mesas requieren conexión'}</span>
+        {!conectado && <span className="text-sm">Las mesas requieren conexión</span>}
         <dialog ref={dialogo} aria-labelledby="titulo-mesas" onCancel={e => { e.preventDefault(); volver(); }}
-            className="m-auto max-h-[92dvh] w-[min(54rem,94vw)] max-w-full rounded-2xl bg-white text-slate-900 shadow-xl backdrop:bg-slate-950/55">
-            <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b bg-white p-4">
-                <h2 id="titulo-mesas" tabIndex={-1} ref={titulo} className="text-xl font-bold wrap-anywhere">
+            className="m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-[54rem] overflow-y-auto rounded-2xl bg-white text-sm text-slate-900 shadow-xl backdrop:bg-slate-950/55">
+            <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b bg-white px-3 py-2 sm:px-5">
+                <h2 id="titulo-mesas" tabIndex={-1} ref={titulo} className="min-w-0 break-words text-base font-semibold sm:text-lg">
                     {vista === 'traslado' && 'Trasladar · '}{mesa ? mesa.zona + ' · Mesa ' + mesa.numero : 'Mesas por zona'}
                 </h2>
-                <button className={secundario} disabled={cargando || Boolean(intento || intentoTraslado)} onClick={volver}>
+                <button className={secundario + ' max-w-[48%] px-2 text-sm'} disabled={cargando || Boolean(intento || intentoTraslado)} onClick={volver}>
                     {{ salon: 'Volver al mostrador', editor: 'Cancelar edición', detalle: 'Ver mesas',
                         consulta: 'Ver mesas', division: division?.divisionPersistida ? 'Ver mesas' : 'Volver a la cuenta',
                         parcial: 'Volver al reparto',
                         cobro: 'Volver a la cuenta', traslado: 'Volver a la cuenta' }[vista]}
                 </button>
             </header>
-            <div className="space-y-4 p-4 sm:p-6 wrap-anywhere">
+            <div className="space-y-3 p-3 sm:p-5 [overflow-wrap:anywhere]">
                 {mensaje && <p role="status" className="rounded-xl bg-teal-50 p-3 text-teal-900">{mensaje}</p>}
                 {!conectado && <p role="alert">Sin conexión. Espera a reconectar para operar mesas.</p>}
                 {cargando && <p role="status">{vista === 'salon' ? 'Cargando mesas…' : 'Procesando cuenta…'}</p>}

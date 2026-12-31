@@ -75,7 +75,7 @@ export default function ModalDetalleMovimiento({ movimiento, isOpen, onClose }) 
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose?.()}>
-            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogContent className="max-h-[90dvh] overflow-y-auto p-4 sm:max-w-2xl sm:p-6">
                 <DialogHeader className="border-b border-slate-100 pb-3">
                     <div className="flex items-center justify-between gap-3 flex-wrap pr-6">
                         <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">

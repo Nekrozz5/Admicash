@@ -22,28 +22,31 @@ export default function ConfiguracionPage() {
     const [pestanaActiva, setPestanaActiva] = useState('modalidad');
 
     return (
-        <div className="space-y-6">
+        <div className="mx-auto w-full max-w-6xl">
             {/* PESTAÑAS PRINCIPALES DE CONFIGURACIÓN */}
             <Tabs
                 value={pestanaActiva}
                 onValueChange={setPestanaActiva}
                 className="w-full"
             >
-                <TabsList className="bg-slate-200/80 p-1 rounded-xl h-11 border border-slate-300 shadow-xs mb-6">
+                <TabsList className="mx-auto grid h-auto w-full max-w-2xl grid-cols-2 gap-1 rounded-xl border bg-slate-100 p-1 sm:mb-2">
                     <TabsTrigger
                         value="modalidad"
-                        className="rounded-lg text-xs sm:text-sm font-semibold px-4 py-2 flex items-center gap-2 data-[selected]:bg-white data-[selected]:text-slate-900 data-[selected]:shadow-sm text-slate-600 transition-all cursor-pointer"
+                        aria-label="Modalidad y Régimen Fiscal"
+                        className="min-h-11 min-w-0 gap-2 whitespace-normal rounded-lg px-1 py-2 text-sm font-medium text-slate-600 aria-selected:bg-white aria-selected:text-primary aria-selected:shadow-sm"
                     >
-                        <Settings className="w-4 h-4 text-sky-600 shrink-0" />
-                        <span>Modalidad y Régimen Fiscal</span>
+                        <Settings className="hidden size-4 shrink-0 sm:block" />
+                        <span>Modalidad<span className="hidden sm:inline"> y Régimen Fiscal</span></span>
                     </TabsTrigger>
 
                     <TabsTrigger
                         value="correos"
-                        className="rounded-lg text-xs sm:text-sm font-semibold px-4 py-2 flex items-center gap-2 data-[selected]:bg-white data-[selected]:text-slate-900 data-[selected]:shadow-sm text-slate-600 transition-all cursor-pointer"
+                        aria-label="Servidor SMTP y Notificaciones"
+                        className="min-h-11 min-w-0 gap-2 whitespace-normal rounded-lg px-1 py-2 text-sm font-medium text-slate-600 aria-selected:bg-white aria-selected:text-primary aria-selected:shadow-sm"
                     >
-                        <Mail className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span>Servidor SMTP y Notificaciones</span>
+                        <Mail className="hidden size-4 shrink-0 sm:block" />
+                        <span className="sm:hidden">Correos</span>
+                        <span className="hidden sm:inline">Servidor SMTP y Notificaciones</span>
                     </TabsTrigger>
                 </TabsList>
 

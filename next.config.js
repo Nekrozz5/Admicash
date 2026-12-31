@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // El indicador flotante cubre «Ver pedido» al revisar la caja en móvil.
+  devIndicators: false,
   serverExternalPackages: ['bcryptjs', 'exceljs', 'nodemailer'],
   // El ingreso conserva Host. Las acciones no admiten excepciones entre subdominios.
   skipTrailingSlashRedirect: true,

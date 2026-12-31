@@ -98,10 +98,12 @@ test('15.04 · titular, directorio del piloto, vistas retiradas, revocación y r
     for (const consulta of [
         'vista=resumen', 'vista=auditoria', 'vista=alta', 'vista=soporte', 'vista=ficha',
         'vista=planes', 'vista=cupos', 'vista=suscripciones', 'vista=cobros', 'vista=cobros-negocio',
-        'vista=prueba', 'vista=negocios&id=' + process.env.POS_E2E_TENANT_ID
+        'vista=prueba', 'vista=negocios&id=' + process.env.POS_E2E_TENANT_ID,
+        'vista=', 'vista=negocios&vista=seguridad'
     ]) {
         const respuesta = await context.request.get(ruta + '?' + consulta, { maxRedirects: 0 });
         expect(respuesta.status(), consulta).toBe(404);
+        expect(respuesta.headers()['cache-control']).toContain('no-store');
         expect(respuesta.headers()['x-e2e-operativa']).toBeUndefined();
         await sinDatos(respuesta);
     }

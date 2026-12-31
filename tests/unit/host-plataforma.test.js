@@ -1,10 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomBytes } = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const path = require('node:path');
 const {
     clasificarHost, exigirOrigen, esRutaPlataforma
 } = require('../../server/tenancy/host-plataforma');
-const { validarSlug } = require('../../server/tenancy/tenant-registry');
+const { crearTenant, validarSlug, validarSlugAlta } = require('../../server/tenancy/tenant-registry');
 
 const local = {
     NODE_ENV: 'test', TENANCY_MODE: 'AWS_MULTI_TENANT', TENANT_HOST_SUFFIX: 'localhost',
@@ -26,6 +28,39 @@ test('reserva normalizada para el alta, con etiquetas vecinas válidas', () => {
     for (const slug of ['panel', 'PANEL', ' \tPanel ']) assert.throws(() => validarSlug(slug), /reservado/);
     assert.equal(validarSlug(' PANEL-2 '), 'panel-2');
     for (const slug of ['panel-', '-panel', 'a.b', 'a'.repeat(64)]) assert.throws(() => validarSlug(slug));
+});
+
+test('el registro público rechaza la dirección de la demo antes de abrir el control', async t => {
+    const previo = process.env;
+    process.env = { ...previo, TENANT_HOST_SUFFIX: ' ADMICASH.COM ', CONTROL_DATABASE_URL: '' };
+    t.after(() => { process.env = previo; });
+    await assert.rejects(crearTenant({ slug: ' \tDeMo\u00a0', nombre: 'Prueba', databaseName: 'negocio_demo' }),
+        /demo.*reservado/);
+});
+
+test('la reserva de demo es exclusiva del dominio público y de las altas', () => {
+    for (const slug of ['demo', ' DEMO ', '\tDemo\u00a0']) {
+        assert.throws(() => validarSlugAlta(slug, 'admicash.com'), /demo.*reservado/);
+        assert.equal(validarSlug(slug), 'demo');
+        for (const dominio of ['localhost', 'admicash.invalid', 'otro.test']) {
+            assert.equal(validarSlugAlta(slug, dominio), 'demo');
+        }
+    }
+    for (const slug of ['demo-2', 'cafeteria', 'tresaromas']) {
+        assert.equal(validarSlugAlta(slug, 'admicash.com'), slug);
+    }
+    assert.throws(() => validarSlugAlta(' PANEL ', 'localhost'), /reservado/);
+});
+
+test('bootstrap rechaza demo en el dominio público antes de intentar migrar', () => {
+    const script = path.resolve(__dirname, '../../scripts/bootstrap-tenant.js');
+    const salida = spawnSync(process.execPath, [script, ' DeMo '], {
+        env: { TENANT_HOST_SUFFIX: 'admicash.com' }, encoding: 'utf8', timeout: 5000
+    });
+    assert.ifError(salida.error);
+    assert.equal(salida.status, 1);
+    assert.match(salida.stderr, /validar el slug/);
+    assert.doesNotMatch(salida.stderr, /migrar/);
 });
 
 test('H08, H10 y H11 · una sola etiqueta y autoridad, sin ambigüedad de puerto ni de proxy', () => {

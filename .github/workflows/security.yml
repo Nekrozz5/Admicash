@@ -184,6 +184,15 @@ jobs:
             --tag "$image_tag" .
           image_id=$(docker image inspect --format '{{.Id}}' "$image_tag")
           docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' "$image_id"
+          # Validar el mismo ID que se exporta. Las evidencias solo corresponden al runner.
+          verificar() {
+            docker run --rm --read-only --network none --cap-drop ALL --workdir / \
+              --entrypoint /bin/busybox "$image_id" "$@"
+          }
+          verificar sha256sum -c /openssl-7b8b769.sha256
+          applets=$(verificar --list)
+          grep -qx sh <<< "$applets"
+          if grep -qx httpd <<< "$applets"; then exit 1; fi
           docker image save --output "$RUNNER_TEMP/runner.tar" "$image_id"
       - uses: anchore/scan-action/download-grype@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         id: grype
@@ -195,4 +204,5 @@ jobs:
           "$GRYPE_CMD" version
           "$GRYPE_CMD" db update
           "$GRYPE_CMD" db status
-          GRYPE_DB_AUTO_UPDATE=false "$GRYPE_CMD" docker-archive:runner.tar --fail-on high
+          GRYPE_DB_AUTO_UPDATE=false "$GRYPE_CMD" docker-archive:runner.tar --fail-on high \
+            --vex "$GITHUB_WORKSPACE/security/runner.openvex.json" --show-suppressed

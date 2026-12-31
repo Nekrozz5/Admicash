@@ -1,0 +1,188 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: AdmiCash demo - EC2 aislado, sin acceso a las bases de los negocios
+Parameters:
+  Red:
+    Type: AWS::EC2::VPC::Id
+  Subred:
+    Type: AWS::EC2::Subnet::Id
+  Prefijo:
+    Type: String
+    AllowedPattern: 'pl-[a-f0-9]+'
+  Imagen:
+    Type: String
+    AllowedPattern: 'sha256:[a-f0-9]{64}'
+  Linux:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+Resources:
+  Descarga:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: LeerImagen
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action: [ecr:BatchCheckLayerAvailability, ecr:GetDownloadUrlForLayer, ecr:BatchGetImage]
+                Resource: !Sub arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/programa-cajas
+  Perfil:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref Descarga]
+  Grupo:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Entrada HTTP solo de CloudFront
+      VpcId: !Ref Red
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourcePrefixListId: !Ref Prefijo
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+  Interfaz:
+    Type: AWS::EC2::NetworkInterface
+    Properties:
+      SubnetId: !Ref Subred
+      GroupSet: [!Ref Grupo]
+  Direccion:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - { Key: Name, Value: !Ref 'AWS::StackName' }
+  Asociacion:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt Direccion.AllocationId
+      NetworkInterfaceId: !Ref Interfaz
+  Web:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: !Ref AWS::StackName
+        Enabled: true
+        HttpVersion: http2
+        Origins:
+          - Id: AdmiCash
+            DomainName: !Sub
+              - 'ec2-${Ip}.${AWS::Region}.compute.amazonaws.com'
+              - Ip: !Join ['-', !Split ['.', !Ref Direccion]]
+            CustomOriginConfig:
+              OriginProtocolPolicy: http-only
+              OriginReadTimeout: 45
+          # CachingDisabled y AllViewer mantienen separados los datos y conservan Host y Origin.
+        DefaultCacheBehavior:
+          TargetOriginId: AdmiCash
+          ViewerProtocolPolicy: redirect-to-https
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          Compress: true
+        CustomErrorResponses:
+          - { ErrorCode: 503, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 502, ErrorCachingMinTTL: 0 }
+  Arranque:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        CreditSpecification:
+          CpuCredits: standard
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeType: gp3
+              VolumeSize: 12
+              Encrypted: true
+              DeleteOnTermination: true
+  Servidor:
+    Type: AWS::EC2::Instance
+    DependsOn: Asociacion
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref Arranque
+        Version: !GetAtt Arranque.LatestVersionNumber
+      ImageId: !Ref Linux
+      InstanceType: t3a.small
+      IamInstanceProfile: !Ref Perfil
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          NetworkInterfaceId: !Ref Interfaz
+          DeleteOnTermination: false
+      Tags:
+        - { Key: Name, Value: !Ref 'AWS::StackName' }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          exec > >(tee /var/log/demo-boot.log /dev/console) 2>&1
+          dnf install -y docker nginx
+          systemctl enable --now docker
+          registro=${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com
+          export DOCKER_CONFIG=$(mktemp -d /run/registro.XXXXXXXX)
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          for n in {1..8}; do
+            if aws ecr get-login-password --region ${AWS::Region} | docker login --username AWS --password-stdin "$registro" &&
+              docker pull "$registro/programa-cajas@${Imagen}"; then break; fi
+            sleep 8
+          done
+          install -d -m 0755 -o 70 -g 70 /var/lib/entrada-demo
+          docker run -d --name demo --init --restart always --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --memory 1450m --memory-swap 1450m --pids-limit 300 --log-driver none \
+            --tmpfs /app/.next/server/route-cache:rw,noexec,nosuid,size=16m,mode=1777 \
+            --tmpfs /tmp:rw,noexec,nosuid,size=600m,mode=1777 --tmpfs /var/lib/postgresql/data:size=1m \
+            --mount type=bind,src=/var/lib/entrada-demo,dst=/entrada -e DOMINIO_DEMO=${Web.DomainName} \
+            "$registro/programa-cajas@${Imagen}"
+          cat >/etc/nginx/nginx.conf <<'NGINX'
+          user nginx;
+          worker_processes auto;
+          events { worker_connections 1024; }
+          http {
+            access_log off;
+            server_tokens off;
+            server {
+              listen 80 default_server;
+              server_name _;
+              return 403;
+            }
+            server {
+              listen 80;
+              server_name ${Web.DomainName};
+              client_max_body_size 2m;
+              location / {
+                proxy_set_header Host $host;
+                proxy_set_header Connection "";
+                proxy_http_version 1.1;
+                proxy_buffering off;
+                proxy_request_buffering off;
+                proxy_pass http://unix:/var/lib/entrada-demo/demo.sock;
+              }
+            }
+          }
+          NGINX
+          nginx -t
+          systemctl enable --now nginx
+          curl --retry 20 --retry-all-errors --retry-delay 3 -fsS -H 'Host: ${Web.DomainName}' http://127.0.0.1/api/health
+          echo DEMO_PREPARADA
+Outputs:
+  Url:
+    Value: !Sub https://${Web.DomainName}
+  Instancia:
+    Value: !Ref Servidor

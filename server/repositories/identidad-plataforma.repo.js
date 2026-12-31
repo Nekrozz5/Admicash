@@ -10,7 +10,8 @@ const {
 } = require('../lib/sesion-plataforma');
 const { nuevoEvento, registrarEvento, registrarRechazoEntrada } = require('./auditoria-plataforma.repo');
 
-const PERMISOS = ['sesion', 'cerrar', 'cerrar_todas', 'cambiar_password', 'negocios.leer', 'auditoria.leer'];
+const PERMISOS = ['sesion', 'cerrar', 'cerrar_todas', 'cambiar_password', 'negocios.leer'];
+const PILOTO = [...PERMISOS, 'vigencia.leer', 'vigencia.gestionar'];
 const COSTE = 12;
 
 function control() {
@@ -59,8 +60,11 @@ async function prepararAltaPrivada(datos, renovar = false) {
         || await hayConflictoPanel()) return false;
     const hash = renovar ? null : await bcrypt.hash(password, COSTE);
     return enTransaccionPostgres(control(), async client => {
-        const { rows: [destino] } = await client.query('SELECT current_database() AS base');
+        const { rows: [destino] } = await client.query(`
+            SELECT current_database() AS base, to_regclass('public.plataforma_vigencia_manual') IS NOT NULL AS manual
+        `);
         if (destino.base !== base) return false;
+        const permisos = destino.manual && process.env.NODE_ENV === 'test' ? PILOTO : PERMISOS;
         let cuenta;
         if (renovar) {
             const { rows: [pendiente] } = await client.query(`
@@ -69,11 +73,17 @@ async function prepararAltaPrivada(datos, renovar = false) {
                 const { rowCount } = await client.query(`SELECT 1 FROM plataforma_retos
                     WHERE actor = $1 AND ((consumido_en IS NULL AND expira_en > clock_timestamp())
                         OR resumen = $2)`, [pendiente.id, resumen(origen, 'reto', invitacion)]);
-                if (!rowCount) cuenta = pendiente;
+                if (!rowCount) {
+                    cuenta = pendiente;
+                    if (!cuenta.permisos.length) await client.query(
+                        'UPDATE plataforma_identidad SET permisos = $2 WHERE id = $1 AND estado = \'pendiente\'',
+                        [cuenta.id, permisos]);
+                }
             }
         } else {
-            const { rows } = await client.query(`INSERT INTO plataforma_identidad (id, usuario, password_hash)
-                VALUES ($1, $2, $3) ON CONFLICT (titular) DO NOTHING RETURNING id`, [randomUUID(), usuario, hash]);
+            const { rows } = await client.query(`INSERT INTO plataforma_identidad (id, usuario, password_hash, permisos)
+                VALUES ($1, $2, $3, $4) ON CONFLICT (titular) DO NOTHING RETURNING id`,
+            [randomUUID(), usuario, hash, permisos]);
             cuenta = rows[0];
         }
         if (cuenta) {
@@ -89,7 +99,10 @@ async function prepararAltaPrivada(datos, renovar = false) {
 // Conservar los rechazos como resultados para confirmar contador y auditoría.
 async function conIdentidad(evento, ejecutar) {
     return enTransaccionPostgres(control(), async client => {
-        const { rows: [cuenta] } = await client.query('SELECT * FROM plataforma_identidad WHERE titular FOR UPDATE');
+        const { rows: [cuenta] } = await client.query(`
+            SELECT id, usuario, password_hash, estado, permisos, factor, ultimo_paso,
+                current_user = 'admicash_panel_web' OR to_regclass('public.plataforma_vigencia_manual') IS NOT NULL AS piloto
+            FROM plataforma_identidad WHERE titular FOR UPDATE`);
         evento.destino = cuenta?.id || null;
         const resultado = cuenta ? await ejecutar(client, cuenta) : rechazo();
         await registrarEvento(client, evento, resultado.motivo);
@@ -209,10 +222,9 @@ async function verificarReto(client, cuenta, evento, entrada, datos) {
         [cuenta.id, resumen(origen, 'sesion', sesion)]);
         return entregarCookie(origen, 'sesion', sesion, { actor: cuenta.id }, 200);
     }
-    // Reinscribir nunca amplía permisos ni concede sesión.
+    // Solo mantenimiento asigna permisos. Inscribir o recuperar no los cambia.
     await client.query(`UPDATE plataforma_identidad SET factor = $2, ultimo_paso = $3,
-        estado = 'activa', permisos = CASE WHEN estado = 'pendiente' THEN $4 ELSE permisos END
-        WHERE id = $1`, [cuenta.id, reto.factor, paso, PERMISOS]);
+        estado = 'activa' WHERE id = $1`, [cuenta.id, reto.factor, paso]);
     const codigos = Array.from({ length: 8 }, aleatorio);
     await client.query(`INSERT INTO plataforma_reservas (actor, resumen)
         SELECT $1, unnest($2::text[])`, [cuenta.id, codigos.map(c => resumen(origen, 'reserva', c))]);
@@ -234,6 +246,10 @@ async function conSesion(client, cuenta, evento, entrada, datos, consultar) {
         await client.query('UPDATE plataforma_sesiones SET revocada_en = clock_timestamp() WHERE resumen = $1', [clave]);
         return exito(null, 204);
     }
+    // El permiso de directorio también precede a acciones antiguas. Denegar
+    // antes de su callback si se amplió la cuenta durante una ventana.
+    const permitidos = process.env.NODE_ENV === 'test' ? PILOTO : PERMISOS;
+    if (cuenta.piloto && cuenta.permisos.some(p => !permitidos.includes(p))) return rechazo('permiso', 403);
     if (reciente) {
         if (permiso === 'cambiar_password') {
             if (!passwordValido(datos.nueva)) return rechazo();
@@ -246,7 +262,8 @@ async function conSesion(client, cuenta, evento, entrada, datos, consultar) {
     await client.query('UPDATE plataforma_sesiones SET actividad_en = clock_timestamp() WHERE resumen = $1', [clave]);
     if (permiso === 'sesion') return exito({ actor: cuenta.id, csrf: crearCsrf(origen, 'sesion', token) });
     return exito(await consultar(client, {
-        id: cuenta.id, sesionReciente: () => sesionVigente(sesion, Date.now(), true)
+        id: cuenta.id, tienePermiso: nombre => cuenta.permisos.includes(nombre),
+        sesionReciente: () => sesionVigente(sesion, Date.now(), true)
     }));
 }
 

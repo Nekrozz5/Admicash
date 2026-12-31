@@ -1,9 +1,10 @@
 # Respaldos PostgreSQL en S3
 
 El respaldo lógico es una capacidad general del POS: cada negocio tiene su
-propia base y su propio dump. El ensayo de AWS dev distingue la pareja actual
-(`cafeteria` y `tresaromas`) y la histórica (`cafeteria` y `verificacion-rds`).
-El restaurador limita los destinos de ensayo a esas parejas.
+propia base y su propio dump. En Ohio, r5 usa Cafetería y el piloto activo
+verificado. Tres Aromas permanece suspendido y participa en mantenimiento.
+Las parejas anteriores de Cafetería con `tresaromas` o `verificacion-rds`
+solo corresponden a sus revisiones de ensayo.
 
 El bucket de dev es `programa-cajas-dev-tenant-backups-195920580707` en `us-east-2`.
 El stack `ProgramaCajasBackupDev` declara Block Public Access, propiedad del
@@ -65,7 +66,7 @@ del slug. Verifica cada dirección por separado.
 
 **AWS dev, 23 de diciembre de 2026.** La revisión 18 de recuperación usa
 [una imagen dedicada](AWS-DEV.md#imagen-y-permisos-del-ensayo-de-recuperación)
-que admite v9, v10, v29 y v30. Con la pareja actual, las únicas referencias
+que admite v9, v10, v29 y v30. Con la pareja de esa revisión, las únicas referencias
 de sonda permitidas bajo el prefijo de negocios son `cafeteria-local-20261216`
 y `tresaromas`, con la versión vigente. Los prefijos de objetos siguen los
 slugs `cafeteria` y `tresaromas`. La política excluye el secreto del propietario.
@@ -176,10 +177,15 @@ recuperación de esa versión. Conserva las dos. Si falta evidencia del
 historial del archivo, evita adivinar la versión o saltar validaciones.
 
 Los dos negocios deben estar activos, en bases distintas, con usuarios
-propios y al menos una estación activa para la sonda. `--probe` identifica
-el negocio que debe seguir disponible. Para recuperar `cafeteria` en el par
-actual usa `--probe tresaromas`. Para recuperar `tresaromas` usa
-`--probe cafeteria`. Sin ese argumento solo se admite la pareja histórica.
+propios y una estación activa por negocio. `--probe` identifica el negocio
+que debe seguir disponible. Tras la baja de Tres Aromas, la nueva pareja de
+ensayo es Cafetería y el piloto verificado. No reactivar el suspendido ni
+modificar una copia para que el ensayo pase. El modo piloto de r5 exige
+`RESTORE_PAIR=piloto`, `RESTORE_PILOT_SLUG`, v30 y sonda explícita. Acepta
+solo el par configurado en la tarea. Al recuperar Cafetería usar la sonda
+del piloto y en el otro sentido usar `cafeteria`. Antes de descargar, se
+comprueban registro, vínculos con las bases, aislamiento y estación activa.
+La configuración anterior se mantiene para reproducir ensayos históricos.
 El envoltorio usa Node y las dependencias del proyecto para validar los
 argumentos antes de llamar a AWS. Si faltan [permisos](#infraestructura-y-permisos),
 detente sin ampliarlos desde el ensayo.
@@ -189,9 +195,10 @@ y pide autorización específica para crear y eliminar la base temporal en
 el RDS compartido. La confirmación `--apply` es obligatoria.
 
 ```bash
+export RESTORE_PAIR=piloto RESTORE_PILOT_SLUG="${piloto:?Falta el alias verificado}"
 read -r -p 'Clave del dump: ' clave
 read -r -p 'VersionId de la misma línea: ' version_id
-read -r -p 'Esquema del dump (v9, v10, v29 o v30): ' esquema
+esquema=v30
 read -r -p 'Slug del otro negocio que debe seguir disponible: ' sonda
 bash deploy/aws-dev.sh backup-restore "$clave" "$version_id" "$esquema" --probe "$sonda" --apply
 ```
@@ -301,9 +308,21 @@ evalúa por separado.
 
 ### Aceptación por negocio
 
-Los objetivos acordados para desarrollo son **15 minutos** hasta poder
-operar (RTO) y **5 minutos** de pérdida máxima admisible (RPO). El ensayo
-sintético en Chromium mide desde el incidente simulado hasta comprobar
+Para cada negocio del piloto se admiten hasta **30 minutos** de antigüedad
+del punto recuperable (RPO) y **15 minutos** para volver a operar (RTO).
+El RPO rige mientras las cajas estén operativas, incluso con el panel apagado.
+Contar el RTO desde el incidente hasta el primer cobro nuevo conciliado de
+ambas cajas, con el aprovisionamiento, la conmutación y el reingreso.
+Los objetivos del control central se evalúan por separado.
+
+El último punto sano y verificado tiene prioridad. Mantener la retención de
+siete días en RDS y la [política de S3](#retención) de 90 días para versiones
+actuales. Verificar la existencia de una copia de cierre por jornada. Usar la
+infraestructura disponible con un objetivo de cero costo fijo adicional. Los
+plazos y la retención no prueban el costo ni crean una programación diaria.
+Revisar consumo y facturación antes de activar tareas periódicas nuevas.
+
+El ensayo sintético en Chromium mide desde el incidente simulado hasta comprobar
 el cobro y el inventario con el servidor de aplicación ya arrancado. El
 intervalo entre el corte y el incidente se calcula con el reloj de la base.
 El recorrido local con conciliación obtuvo 2,645 s y 0,149 s respectivamente.
@@ -313,7 +332,7 @@ corte. Estos tiempos corresponden al escenario sintético.
 Para el destino, mide también el aprovisionamiento, la conmutación y la
 reapertura. Contrasta la última transacción incluida con la última confirmada
 y concilia cualquier diferencia. Los dumps manuales no garantizan un RPO de
-cinco minutos durante todo el día. Revisa periódicamente la antigüedad del
+30 minutos durante todo el día. Revisa periódicamente la antigüedad del
 último punto recuperable y prueba la recuperación a un instante concreto,
 incluida la separación de negocios. Detén la aceptación si falta evidencia o
 si se supera cualquiera de los dos límites.
@@ -336,6 +355,380 @@ si se supera cualquiera de los dos límites.
    fallo, detén el cambio de conexión, conserva origen y respaldo y aísla
    cualquier copia residual. Para revertir usa una aplicación compatible con
    el historial y concilia los cobros antes de reabrir. No sustituyas bases.
+
+#### Copias periódicas según la actividad del negocio
+
+La vigilancia abarca **00:00 a 00:00 del día siguiente en La Paz**. El
+horario de cada negocio lo determinan sus movimientos y turnos. Se puede
+analizar una sola ronda con `--actividad` o mantener un proceso de
+[revisión por actividad](../scripts/lib/vigilar-actividad.js) con
+`--vigilar-actividad` en el [ejecutor de mantenimiento](../scripts/backup-postgres.js).
+Ambas opciones requieren un destino de respaldo. El proceso continuo puede
+crear objetos y generar gasto. Requiere autorización antes de activarlo.
+Estas opciones no instalan tareas, realizan migraciones ni cambian el panel.
+
+1. Al iniciar y cada 15 minutos, revisar el registro de negocios y contrastar
+   cada base con el último respaldo confirmado. Se incluye el negocio sin
+   cajas abiertas. La revisión periódica corre aunque no lleguen avisos.
+2. Tras confirmar una apertura, cierre o reapertura, PostgreSQL avisa al
+   proceso continuo del negocio correspondiente. Se solicita una revisión
+   inmediata, incluida la del último cierre. Un cambio durante una copia se
+   revisa al terminarla. Los avisos de una misma base se agrupan.
+3. Ventas, ajustes de inventario, cambios de precios, permisos o revocaciones
+   se respaldan en la siguiente revisión tras su confirmación. El reloj
+   periódico no se reinicia con cada venta. Una caja abierta sin cambios
+   puede omitir la copia igual que una cerrada.
+4. Ante un resultado idéntico, se informa `sin_cambios` y se omite la subida.
+   En las rondas individuales se contabiliza en `omitidos`. El corte y
+   `ultimo_backup_exitoso` conservan su fecha. La omisión no acredita un
+   punto nuevo ante el supervisor. En r5 una suspensión en v30 fuerza una
+   copia al cambiar el estado. En las rondas posteriores se compara todo
+   el inventario de la base suspendida sin exigir una señal de turno ni
+   mantener una conexión de escucha. Se copia si hay cambios, al reactivar,
+   al faltar evidencia o al alcanzar el plazo de renovación. Se mantienen
+   los envíos pendientes de conciliación. Las versiones incompatibles y los
+   archivados incluidos en mantenimiento conservan la copia completa, al
+   igual que las órdenes manuales, `--all` y las copias de migración.
+
+**Avisos de turno en v30.** El [ejecutor separado](../scripts/senal-turnos.js)
+instala únicamente el aviso de apertura, cierre y reapertura. La función
+se ejecuta con los permisos de quien opera y envía un aviso vacío al
+confirmar la transacción. El vigilante r5 sigue cotejando el inventario
+completo al no disponer del indicador de escrituras. Medir la carga real
+antes de activarlo. Un aviso no confirma una copia.
+
+Usar un ejecutor de mantenimiento revisado que incluya este archivo, fuera
+del panel y del POS. La imagen publicada r5 no incluye el instalador.
+Se requieren Ohio, TLS, conexión de control, el proveedor AWS de secretos
+y el alias privado contrastado con el registro. Revisar primero sin cambios
+en cada uno de los dos negocios activos.
+
+```bash
+export RESTORE_PILOT_SLUG="${piloto:?Falta el alias verificado}"
+node scripts/senal-turnos.js cafeteria
+node scripts/senal-turnos.js "$piloto"
+```
+
+Si informa `ausente`, reservar una ventana sin tráfico y comprobar un
+respaldo recuperable reciente. Con autorización de esquema por negocio,
+usar el rol de migración separado. El inicio UTC corresponde al momento
+anterior a pedir la copia, en formato ISO con milisegundos y Z. La marca
+del control debe ser posterior o igual al inicio y este debe estar dentro
+de los últimos 30 minutos. Esta comprobación no valida el archivo en S3.
+
+```bash
+node scripts/senal-turnos.js "$negocio" --apply "$inicio_utc"
+node scripts/senal-turnos.js "$negocio"
+```
+
+El ejecutor verifica la identidad de la base, el historial y la estación.
+Si hay conflictos con la señal, cambios del registro o escrituras que
+impidan el bloqueo, detenerse y revisar. No sobrescribe una instalación
+distinta. Comprobar `instalada` y después verificar el cierre, el respaldo y
+su restauración con la señal. Repetir por separado para el segundo negocio.
+En caso de interrupción, consultar antes de reintentar. Ante un fallo
+posterior, mantener los respaldos completos y revisar con el responsable
+de esquema la desactivación de `d08_turno` sobre la tabla de origen
+verificada (`public.cajas` u `operacion.cajas`). Conservar las copias y el
+historial. Una señal desactivada requiere revisión manual.
+
+**Detección de cambios en v30.** La [extensión del laboratorio](../scripts/lib/senal-respaldo.js)
+solo se instala en bases sintéticas registradas por el ensayo. El instalador
+comprueba identidad e historial de cada base. Los disparadores de las
+tablas operativas actualizan en la misma transacción un indicador persistente
+con hasta 64 filas por negocio. Al revertirse la operación se revierte también
+el indicador. El aviso de turno no incluye datos del cliente. Si se pierde
+un aviso, la próxima revisión o el reinicio contrasta el estado real.
+
+Cuando coinciden el indicador, la cobertura de los disparadores, la estructura,
+las secuencias y la referencia de control, se evita ordenar y recorrer las
+filas comerciales. Sin indicador completo se coteja el inventario. Si cambia
+el indicador, se compara el contenido en la instantánea de la copia. Una
+actualización sin efecto puede renovar el indicador local sin subir otro
+archivo. El inventario restaurado incluye también la tabla del indicador.
+Las secuencias se leen por separado de la garantía transaccional de las filas.
+Evitar migraciones concurrentes. El rol de mantenimiento debe poder leer
+la señal. No se otorgan al POS permisos para respaldar.
+
+**Fallo y conciliación.** Un error previo al envío produce una alerta local
+y un reintento al minuto. Una confirmación incierta requiere conciliación.
+El proceso continuo mantiene en `BACKUP_STATE_DIR` un registro privado
+`.envio-*.json` desde antes de enviar hasta confirmar la versión, el SHA-256,
+el registro de control y la marca local. Si persiste, se bloquea el envío
+automático de ese negocio, también al reiniciar. El vecino sigue protegido.
+Conciliar ejecución, hora, suma de comprobación, versiones y estado de
+control antes de retirar el bloqueo con autorización. Preservar la evidencia.
+Verificar por separado que las alertas lleguen a la guardia.
+
+**Conciliar un envío con versión conocida.** El [ejecutor de conciliación](../scripts/conciliar-envio.js)
+es una herramienta separada de mantenimiento para la pareja registrada en
+v30. Se probó montando el archivo de solo lectura sobre la imagen local r4.
+Las imágenes r4 y r5 por sí solas no lo contienen. El panel y el POS no lo
+ejecutan. La conciliación mediante restauración solo admite la pareja activa
+configurada. Ante un envío incierto del negocio suspendido, conservar la
+intención y la versión y escalar al responsable de recuperación sin reactivarlo.
+
+1. Identificar en el registro privado la ejecución pendiente. El responsable
+   debe revisar todas las versiones de esa clave exacta y el historial de
+   confirmaciones del control. Si falta la versión, hay varias sin aclarar,
+   la identidad cambió o queda pendiente la ruta antigua, mantener el bloqueo.
+   Conservar la evidencia. No elegir la última versión por su fecha.
+2. Con autorización de la intervención, comprobar el destino y detener el
+   vigilante con SIGTERM. Esperar las copias y evitar otras rondas o
+   migraciones. El ejecutor exige el mismo bloqueo de PostgreSQL que usa el
+   vigilante. Preparar la supervisión de los demás negocios durante la pausa.
+3. Solo con permiso de lectura de la versión, de creación y retirada de la
+   base temporal y de archivo de la intención, ejecutar en mantenimiento
+   con el directorio privado montado y el entorno del restaurador. Definir
+   explícitamente `CONTROL_DATABASE_URL` y `RESTORE_DATABASE_URL`. Si falta
+   cualquiera de las dos, se cancela la conciliación antes de conectar.
+
+   ```bash
+   node scripts/conciliar-envio.js "$negocio" "$ejecucion" "$version_id" --probe "$vecino" --apply
+   ```
+
+   Prever dos lecturas de la versión exacta, capacidad de PostgreSQL,
+   espacio temporal y posibles costes. La primera contrasta los bytes,
+   el SHA-256 previo al envío, el cifrado, el esquema y la hora de corte.
+   La segunda realiza la restauración aislada y comprueba el inventario
+   y la continuidad del vecino. La herramienta comprueba de nuevo la
+   asociación del negocio y el contenido de la intención antes de moverla.
+4. Verificar el resultado y los dos archivos del expediente privado
+   `.conciliacion-*`. Solo `verificacion.json` junto a `intencion.json`
+   acredita que se archivó el pendiente. Si hubo una interrupción, revisar
+   ambas rutas y la retirada de la temporal antes de repetir. No borrar
+   expedientes parciales. El procedimiento no actualiza el último respaldo
+   exitoso ni renueva el RPO. Reanudar el vigilante con autorización y
+   comprobar la primera ronda. Los cambios posteriores al corte siguen
+   requiriendo copia. El procedimiento no autoriza abrir el panel.
+
+**Antes de activar en destino.** Preparar y autorizar la instalación por
+base y comprobar la restauración. Para `--actividad` y `--vigilar-actividad`,
+montar `BACKUP_STATE_DIR` en una ruta absoluta ausente de la imagen, con modo 700 y
+propiedad del usuario de mantenimiento. El ejecutor rechaza una ruta ausente,
+enlazada o anidada en el directorio de trabajo. Verificar el montaje después
+de reemplazar la tarea. La validación de la ruta no demuestra persistencia.
+
+Reservar `BACKUP_DIR` para el trabajo privado de cada contenedor. Allí pueden
+quedar archivos temporales de PostgreSQL y volcados ante una parada abrupta.
+No compartir ese espacio entre tareas. Conservar y conciliar primero cualquier
+`.envio-*.json` de la ruta antigua. El ejecutor comprueba ambas ubicaciones
+si son visibles durante la transición. No retirar el volumen anterior con
+envíos pendientes. Mover solo el estado verificado con autorización.
+Las marcas `.actividad-*.json` tienen
+modo 600. Su pérdida fuerza una copia. Un directorio efímero perdería
+también la evidencia de envíos pendientes. El vigilante mantiene una conexión
+de control para excluir un segundo proceso y una conexión de escucha por
+negocio, además de las conexiones necesarias para respaldar. Se limitan a dos
+las comprobaciones de copia simultáneas. Medir capacidad, duración, costo y
+margen real para los objetivos de recuperación antes de ampliar el piloto.
+Conservar el control de conexión y gasto al margen del panel.
+
+Para detener el proceso de mantenimiento usar SIGTERM y esperar las copias
+en curso. Volver al mecanismo anterior de respaldos completos autorizados
+si hay dudas sobre la vigilancia. Conservar las referencias y evitar
+ejecuciones superpuestas.
+
+La marca ahorra subidas, pero no comprueba la existencia actual de la versión
+en S3. Con la política prevista de 90 días se fuerza una renovación a los 89
+días de antigüedad. Antes de activar el modo, verificar la retención efectiva,
+la presencia del objeto y la restauración independiente. Si hay dudas sobre
+la copia, exigir una copia completa y comprobarla. Un día sin aperturas ni
+cambios no crea un cierre ficticio. Conservar la fecha del último cierre
+real para la conciliación y mantener el requisito del día anterior en la
+selección de emergencia.
+
+#### Revisar una jornada de mediciones
+
+Para la jornada del piloto, `node deploy/panel/recuperabilidad.cjs --jornada`
+recibe por entrada estándar un JSON con `dia` en formato `AAAA-MM-DD` de
+La Paz y el arreglo `muestras`. El día 2026-12-30 va de 2026-12-30T04:00:00Z
+a 2026-12-31T04:00:00Z. Conservar las lecturas de ambos extremos aunque no
+haya ventas o el panel esté apagado. Esta evaluación de RDS se mantiene
+separada de las omisiones de copias por negocio.
+
+Para analizar solo un tramo de lecturas ya guardadas se conserva `--serie`.
+El intervalo del siguiente ejemplo sintético dura 20 minutos.
+
+```bash
+node deploy/panel/recuperabilidad.cjs --serie <<'JSON'
+{"apertura":"2025-01-01T12:00:00Z","cierre":"2025-01-01T12:20:00Z","muestras":[
+  {"resultado":"muestra_en_objetivo","observado":"2025-01-01T12:00:00Z","edadSegundos":660,"limiteSegundos":1800},
+  {"resultado":"muestra_en_objetivo","observado":"2025-01-01T12:20:00Z","edadSegundos":60,"limiteSegundos":1800}
+]}
+JSON
+```
+
+Conservar las salidas de `bash deploy/aws-dev.sh panel recuperabilidad` en
+orden de lectura, incluso las fallidas. También se admite un objeto con
+`observado` e `instancias` por lectura, con el mismo arreglo reducido de
+la consulta individual. Usar horas UTC con precisión máxima de milisegundos.
+El análisis local no inicia consultas, tareas ni avisos.
+
+Cada punto cuenta desde su observación. En el ejemplo, el primero tenía 11
+minutos de antigüedad y el relevo tardó 20. Queda un minuto sin acreditar,
+aunque las dos lecturas individuales entran en el límite. Se espera
+`sin_cobertura`, `mayorHuecoMs` de 60 000 y salida 1.
+
+- Exigir una lectura al inicio o antes y otra al final o después. Revisar
+  `lecturaInicial` y `lecturaFinal` por separado de los huecos entre lecturas.
+- `fuera_de_objetivo` identifica una lectura dentro de la ventana que ya
+  excedía el máximo. `sin_medida` señala entradas inválidas, relojes futuros,
+  registros duplicados, desorden o retroceso del punto.
+- `serie_en_objetivo` solo cubre el intervalo declarado según los registros
+  aportados. Conservar su procedencia y cotejar la actividad de cada negocio
+  por separado. Falta acreditar la integridad, el cierre diario y la
+  recuperación funcional en 900 s. Ningún resultado autoriza la apertura.
+
+#### Cierre del día anterior como emergencia
+
+Si no hay un punto sano más reciente, buscar el cierre verificado del día
+anterior del mismo negocio en `America/La_Paz`. Usar la fecha y la versión
+reales del cierre. No presuponer que existe un respaldo a medianoche. Si el
+único punto sano más reciente ya supera 30 minutos, registrar el incumplimiento
+y preservar ese punto para no perder aún más operaciones.
+
+El [comparador local](../deploy/panel/recuperabilidad.cjs) recibe por entrada
+estándar horas UTC y el mismo alias de negocio en los datos ya cotejados por
+mantenimiento. Ejemplo sintético para el día 30 a las 18:00 en La Paz.
+
+```bash
+node deploy/panel/recuperabilidad.cjs --proponer <<'JSON'
+{"negocio":"ejemplo","incidente":"2026-12-30T22:00:00Z","reciente":null,"cierre":{"negocio":"ejemplo","corte":"2026-12-30T03:59:00Z"}}
+JSON
+```
+
+Con `reciente` se aporta el último punto sano en el mismo formato que
+`cierre`. Solo un `null` explícito permite proponer el cierre anterior.
+El ejemplo da `cierre_de_emergencia`, 64 860 s de exposición y salida 1.
+La propuesta de emergencia nunca acredita el objetivo ordinario. Si faltan
+datos válidos, detener la selección. El comparador no verifica por sí mismo
+versiones, contenido o integridad, ni restaura, cambia conexiones o autoriza
+la apertura. Antes de volver a operar, conciliar con el registro independiente
+cobros, claves de venta, pagos, inventario, turnos, pendientes y revocaciones.
+Preservar origen y copias y aislar el destino si hay diferencias.
+
+### Supervisión por ventana de ensayo
+
+El [supervisor de cortes](../scripts/supervisar-copias.js) coordina la
+comprobación de dos negocios v30 y del control en una ventana de hasta
+30 minutos. La función `verificar` debe tomar cada copia, verificar su versión
+y su SHA-256, restaurarla sin tráfico y cotejar los inventarios. Debe comparar
+las confirmaciones y revocaciones con una referencia independiente. Solo después
+puede entregar el resultado al supervisor. Un campo `verificado` suministrado
+por un navegador o la mera fecha de la última copia carecen de valor probatorio.
+
+- Arrancar sin vigencia. Llamar a `siguiente` para preparar una ronda cada 90 s.
+  Consultar `estado` antes de aceptar cada operación y en el control periódico.
+  Usar el más antiguo de los tres instantes de corte. Una omisión explícita
+  conserva la edad de la última ronda válida y un lote incompleto cierra la ventana.
+- Ante una revocación, llamar a `invalidar` antes de modificar el acceso. Pausar
+  la actividad y exigir otro corte íntegro. Contar el tiempo de la pausa y también
+  la edad del corte anterior hasta que se compruebe su reemplazo. Una verificación
+  tardía no corrige un intervalo ya superior al objetivo elegido.
+- Si se pierde el proceso, faltan confirmaciones o se alcanza el límite,
+  mantener la operación suspendida. No acreditar cobertura continua por volver
+  a iniciar el supervisor. Cerrar y conciliar antes de reanudar. Para el tiempo
+  de recuperación, contar desde el incidente hasta el primer cobro conciliado
+  en cada negocio, incluyendo el aprovisionamiento y la conmutación.
+
+El módulo no ejecuta comandos de nube ni intercepta las ventas de la aplicación.
+Los procesos de respaldo del piloto siguen siendo independientes del supervisor.
+El [ensayo de límites](../tests/continuidad/ventana.test.cjs) usa un reloj
+simulado. Exigir una referencia durable de operaciones fuera del origen,
+vigilancia independiente, costo aprobado y una recuperación funcional en
+destino antes de aceptar los objetivos de 30 y 15 minutos. La ventana de
+ensayo de 30 minutos sigue siendo un límite de sesión independiente del RPO.
+Una ventana aislada no demuestra protección durante la jornada.
+
+#### Comprobantes locales de D08
+
+El [productor de comprobantes](../scripts/lib/comprobantes-copias.js) reúne el
+control y dos operativas v30 sin depender del panel. `crearVigilancia` recibe un
+plan fijo con los dos negocios en orden, clúster, definiciones, imagen por
+digest, depósito y propietario. Para esta revisión se esperan 16 tablas y tres
+registros en el control, y 62 tablas por operativa. El ensayo separado con
+`plan.actividad` en `true` exige 63 tablas por operativa y la detección de
+la señal al restaurar las dos. Revisar también el auditor externo al cambiar
+de esquema o de inventario.
+
+El perfil anterior se mantiene por defecto. Para la pareja actual, fijar
+`plan.piloto` al alias independiente ya comprobado y `plan.negocios` a
+los dos alias activos en orden, primero Cafetería y después el piloto.
+El control restaurado debe tener 16 tablas y cuatro registros. La lectura
+independiente de esa misma ronda proporciona además `padron`, cuatro
+filas con `slug`, `estado` y `version`. Se exigen dos activos v30,
+Tres Aromas suspendido v30 y un archivado. Cualquier cambio requiere
+revisar el plan. El padrón completo no se publica en el acta.
+
+La tarea de respaldo para este perfil ejecuta un respaldo por alias en
+el orden fijado, con dos identificadores de ejecución y dos resúmenes
+individuales. El mantenimiento general incluye al suspendido y no debe
+confundirse con la prueba del par. Este verificador se probó localmente
+con PostgreSQL aislado. Su uso en destino requiere contrastar también
+la referencia independiente, el receptor y la versión del ejecutor.
+
+- `obtenerTareas` debe vincular las tres tareas por el identificador de ronda,
+  devolver fechas UTC con milisegundos y eventos completos en orden. Se exige
+  salida cero, versión restaurada exacta, coincidencia de inventario, lectura
+  del vecino durante cada restauración y retirada de las tres temporales.
+  Reservar `null` para una omisión deliberada. Una salida incierta es un fallo.
+- `leerReferencia` aporta los tres inventarios y las versiones cotejadas por
+  otro canal. `abrirObjeto` debe respetar el propietario y la versión solicitados.
+  Se compara el SHA-256 calculado al leer cada objeto con ambas fuentes.
+  Los adaptadores del laboratorio simulan los servicios y conservan las
+  referencias en memoria. Falta conectar el registro externo durable.
+- En el laboratorio, llamar a `ronda` cada 90 s y consultar `estado` periódicamente.
+  Los [umbrales](../scripts/lib/objetivos-recuperacion.js) del piloto avisan
+  a los 25 minutos y suspenden la admisión sintética a los 29. Para repetir el
+  perfil de cinco minutos, usar `plan.rpoMinutos = 5` e `iniciarAdmision(dir, 5)`.
+  Ese perfil avisa a los 240 s y frena a los 290 s. El coordinador rechaza
+  perfiles distintos. El reloj de la copia anterior
+  sigue corriendo hasta publicar el relevo. `observadorActivo` debe confirmar
+  de forma síncrona la presencia del observador. Una señal ausente, una marca
+  de parada o una entrega perdida cierran la ventana. Si se revoca un acceso,
+  invalidar antes del cambio y avisar también al observador.
+- Para seguimiento externo usar un único productor y un directorio inicialmente
+  vacío bajo un padre privado, ambos con modo 700. Se entrega por renombrado
+  cada `ronda-NNN` con `acta.json` y `SHA256SUMS` en modo 600. El manifiesto
+  permite detectar cambios. La confianza depende además del emisor y sus fuentes.
+  Medir aparte la hora de recepción en el observador. El acta lleva
+  `autoriza_operar=false`. La publicación no habilita ventas.
+
+La [prueba PostgreSQL](../tests/integration/postgres-restore.test.js) requiere
+una instancia desechable por socket privado. Con `D08_ENSAYO_LARGO=1` ejecuta
+tres rondas en tiempo real a los 0, 180 y 270 s, con omisión a los 90 s. El
+modo habitual ejecuta una. El ensayo usa datos sintéticos en reposo. Quedan
+pendientes la vigilancia con actividad real, el control de admisión separado
+y la recuperación integral en destino, también cuando el panel esté apagado.
+
+#### Lectura de servicios y admisión en el laboratorio
+
+El [lector de la ronda](../scripts/lib/lectura-copias-aws.js) usa el perfil
+del ensayo para consultar ECS y CloudWatch Logs en Ohio. El coordinador
+externo debe recibir el identificador de la ronda y devolver los tres ARN
+exactos al terminar las tareas. Se consultan las salidas y los flujos de
+registro del contenedor App. Un registro incompleto detiene la comprobación.
+El cliente S3 de mantenimiento debe corresponder al mismo proyecto y región.
+Se requieren propietario esperado, versionado y coincidencia de la política
+con [la retención declarada](../deploy/s3-backup-lifecycle.json). Las lecturas
+de objetos se limitan a las versiones exactas. No entregar este cliente, el
+perfil ni permisos de mantenimiento a la aplicación.
+
+En `coordinarEnsayo`, el proveedor independiente debe devolver la misma ronda,
+los tres comprobantes en orden y los resúmenes del origen y de la restauración.
+El [diario de ensayo](../tests/continuidad/README.md#diario-y-barrera-del-ensayo-d08)
+compara pagos y accesos antes de admitir otro cobro sintético. El inicio es el
+corte más antiguo y se mide hasta la recepción en el proceso independiente.
+Si falla una petición o falta una confirmación, conservar la evidencia y
+conciliar antes de volver a iniciar un ensayo. Ninguna interfaz habilita el POS.
+
+La prueba del lector usa respuestas simuladas. El [ensayo con navegador](../tests/continuidad/README.md)
+permite probar una réplica síncrona local o restaurar desde una copia física
+después de perder el origen. Para conectar el piloto faltan el coordinador de
+tareas autorizado, las fuentes independientes de ambas lecturas y la custodia
+durable. Verificar también la política efectiva de las versiones y la
+reversión. Una política declarada o una prueba local dejan estos puntos abiertos.
 
 ### Autorización de una base recuperada
 
@@ -433,6 +826,74 @@ cada operativa por identificador, nombre y versión, incluidas las suspendidas
 y las altas incompletas. Verifica revocaciones sin reactivar sesiones antiguas.
 Mide tiempos y pérdida, conserva origen y versiones y documenta la reversión.
 Mientras falte esta aceptación, mantén cerrado el panel.
+
+### Conciliación del registro restaurado en el mismo clúster
+
+Al restaurar, PostgreSQL asigna un OID nuevo a la tabla `control_tenants`.
+Las filas conservan el `registro_oid` original. Por seguridad, el POS ignora
+esas filas aunque el inventario del corte coincida. Mantén intacta esa
+comprobación. Una copia con cero negocios visibles requiere investigación.
+
+El [conciliador](../scripts/conciliar-control.js) admite un caso acotado.
+El control original sigue disponible y es fiable, las bases operativas son
+las originales y la copia se restauró desde un corte verificado en el mismo
+clúster. Requiere una ventana sin tráfico ni escritores, panel cerrado
+(`PANEL_HABILITADO=false`), altas detenidas y copia sin acceso desde la web.
+Nunca uses como destino la temporal de `restore-control`, que se elimina sola.
+Revisa antes la procedencia del volcado, esquema, permisos, extensiones y
+custodia. Solo un operador de mantenimiento puede ejecutar estos pasos.
+
+1. Inyecta `CONTROL_DATABASE_URL` del original `control_plane` por el canal
+   privado. La conexión debe permitir el cotejo y bloqueo de tablas en las
+   bases implicadas. Reserva una conexión por base. La única escritura
+   necesaria es sobre `registro_oid` en la copia. Identifica con `destino`
+   la copia aislada ya restaurada, de nombre `copia_control_` seguido de 32
+   dígitos hexadecimales en minúsculas. Confirma su identidad fuera del script.
+2. Obtén el plan sin escribir. Contrasta `registros`, `bases` y `vinculada`
+   con el inventario. En una copia recién restaurada se espera `false`.
+   Guarda la `huella` en el registro privado de la intervención.
+
+   ```bash
+   node scripts/conciliar-control.js "$destino" --comprobar
+   ```
+
+3. Solo con autorización de esa copia y esa huella, aplica la reparación.
+   El script repite el cotejo bajo bloqueo y actualiza las filas juntas.
+   Verifica de nuevo el plan y comprueba por el registro de la aplicación
+   los activos previstos, los suspendidos y los archivados. Repetir la
+   aplicación sobre el mismo corte ya vinculado cambia cero filas.
+
+   ```bash
+   node scripts/conciliar-control.js "$destino" --apply "$huella"
+   node scripts/conciliar-control.js "$destino" --comprobar
+   ```
+
+4. Si se autoriza deshacer la intervención antes de cambiar conexiones,
+   conserva el aislamiento y utiliza la huella del mismo corte. Comprueba
+   `vinculada=false`, cero activos visibles en la copia y origen intacto.
+
+   ```bash
+   node scripts/conciliar-control.js "$destino" --revertir "$huella"
+   ```
+
+El cotejo incluye el contenido de las tablas de control, salvo el OID de
+registro que se repara, y la regla de activación de altas. Rechaza sesiones
+centrales sin revocar, retos vigentes, vínculos mezclados y diferencias de
+estado, generaciones o revocaciones. Para cada base presente comprueba el
+nombre, OID, identidad de los usuarios, pertenencia de las filas de las
+tablas con `tenant_id` e historial continuo de versiones. Dos bloqueos
+independientes generan eventos de auditoría distintos aunque el estado
+final coincida. Conserva ambos historiales y obtén un nuevo corte fiable.
+Solo admite una base ausente si ya estaba archivada. Conserva las generaciones
+de acceso y los estados. Ante discrepancia, bloqueo o confirmación incierta,
+mantén la copia aislada y revisa el corte antes de volver a comprobarlo.
+
+El procedimiento deja fuera el cambio de conexión del servicio, la pérdida
+del original, la sustitución de bases operativas y la recuperación entre
+clústeres. Esos escenarios necesitan su propia conciliación de identidad,
+sesiones y escrituras posteriores. La [prueba de regresión](../tests/integration/postgres-vinculos-control.test.js)
+usa controles mínimos y ampliados, dos operativas ficticias y PostgreSQL
+por socket privado. La aceptación de D07 en destino sigue siendo independiente.
 
 ## Auditoría de objetos
 

@@ -1,0 +1,29 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/Nekrozz5/Proyecto-Programa-de-cajas/blob/main/security/runner.openvex.json",
+  "author": "AdmiCash",
+  "timestamp": "2026-12-31T20:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": { "name": "CVE-2026-157324" },
+      "products": [
+        { "@id": "pkg:apk/alpine/busybox@1.37.0-r35" },
+        { "@id": "pkg:apk/alpine/busybox-binsh@1.37.0-r35" },
+        { "@id": "pkg:apk/alpine/ssl_client@1.37.0-r35" }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Solo en runner linux/amd64. La compilación y el job verifican la ausencia de httpd, que procesa la cabecera Proxy para CGI."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-120664" },
+      "products": [
+        { "@id": "pkg:apk/alpine/libcrypto3@3.5.10-r0" },
+        { "@id": "pkg:apk/alpine/libssl3@3.5.10-r0" }
+      ],
+      "status": "fixed",
+      "status_notes": "Solo en runner linux/amd64. El Dockerfile recompila ambas bibliotecas con el parche 7b8b76968ed09e0d9b9e4a920f269c4b639953f9 de OpenSSL. El job verifica las huellas de los binarios en la imagen exportada."
+    }
+  ]
+}

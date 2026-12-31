@@ -1,7 +1,7 @@
 const { obtenerPool, cerrarPoolsPostgres } = require('../database/postgres');
 const { ejecutarMigracionesControl } = require('../database/migraciones-control');
 const { provisionarTenant } = require('../database/provisionar-tenant');
-const { crearTenant, validarSlug } = require('../server/tenancy/tenant-registry');
+const { crearTenant, validarSlugAlta } = require('../server/tenancy/tenant-registry');
 const { configurarResolverSecretsManagerDesdeEntorno } = require('../server/tenancy/aws-secrets-manager');
 
 class ErrorBootstrap extends Error {}
@@ -31,7 +31,7 @@ async function prepararRegistroTenant({ slug, nombre, databaseName }) {
 async function bootstrapTenant(slugEntrada, nombreEntrada) {
     let etapa = 'validar el slug. Uso: node scripts/bootstrap-tenant.js <slug> [nombre]';
     try {
-        const slug = validarSlug(slugEntrada);
+        const slug = validarSlugAlta(slugEntrada);
         const nombre = nombreEntrada ?? slug;
 
         etapa = 'migrar el control plane.';

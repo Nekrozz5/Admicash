@@ -1,12 +1,14 @@
 const cdk = require('aws-cdk-lib');
 const ec2 = require('aws-cdk-lib/aws-ec2');
 const ecr = require('aws-cdk-lib/aws-ecr');
+const discovery = require('aws-cdk-lib/aws-servicediscovery');
 const ecs = require('aws-cdk-lib/aws-ecs');
 const elbv2 = require('aws-cdk-lib/aws-elasticloadbalancingv2');
 const iam = require('aws-cdk-lib/aws-iam');
 const logs = require('aws-cdk-lib/aws-logs');
 const s3 = require('aws-cdk-lib/aws-s3');
 const secretsmanager = require('aws-cdk-lib/aws-secretsmanager');
+const { validarPiloto } = require('../../scripts/lib/pareja-recuperacion');
 
 const REGION = 'us-east-2';
 const APP_PORT = 3000;
@@ -38,6 +40,14 @@ class EcsStack extends cdk.Stack {
         const allowedOrigins = requireContext(app, 'allowedOrigins');
         const disableDevAlb = app.node.tryGetContext('disableDevAlb') === 'true';
         const cloudflaredTokenArn = app.node.tryGetContext('cloudflaredTokenSecretArn');
+        const demoTag = app.node.tryGetContext('demoTag');
+        const entradaTag = app.node.tryGetContext('entradaTag');
+        const conDemo = demoTag !== undefined || entradaTag !== undefined;
+        if (conDemo && (!disableDevAlb || !cloudflaredTokenArn || tenantHostSuffix !== 'admicash.com'
+            || !/^build-demo-ecs-[a-z0-9-]+$/.test(demoTag) || !/^build-demo-entrada-[a-z0-9-]+$/.test(entradaTag))) {
+            throw new Error('La demo requiere las dos imágenes, el dominio público y el túnel sin ALB.');
+        }
+        const puertoWeb = conDemo ? 3001 : APP_PORT;
         if (disableDevAlb && !cloudflaredTokenArn) {
             throw new Error('Desactivar el ALB requiere el secreto del túnel de Cloudflare.');
         }
@@ -152,14 +162,17 @@ class EcsStack extends cdk.Stack {
                 this, 'RestoreAdminSecret', 'programa-cajas/dev/restore-admin'
             );
             const restorePair = app.node.tryGetContext('restorePair') ?? 'actual';
-            if (!['actual', 'historica'].includes(restorePair)) {
-                throw new Error('restorePair debe ser actual o historica.');
+            const piloto = restorePair === 'piloto';
+            const alias = app.node.tryGetContext('restorePilotSlug');
+            if (!['actual', 'historica', 'piloto'].includes(restorePair) ||
+                piloto !== (recoveryTag === 'restore-3.13.3-r5') || (!piloto && alias !== undefined)) {
+                throw new Error('restorePair=piloto requiere r5 y su alias exclusivo.');
             }
             if (app.node.tryGetContext('restoreProbeSecretName') !== undefined) {
                 throw new Error('Sustituye restoreProbeSecretName por restorePair para acotar los permisos.');
             }
-            const [probe, cafeteriaRef] = restorePair === 'actual'
-                ? ['tresaromas', 'cafeteria-local-20261216'] : ['verificacion-rds', 'cafeteria'];
+            const [probe, cafeteriaRef] = restorePair === 'historica'
+                ? ['verificacion-rds', 'cafeteria'] : [piloto ? validarPiloto(alias) : 'tresaromas', 'cafeteria-local-20261216'];
             // La versión web v3.13.3 solo incluye el restaurador v9/v10.
             const restoreImage = !recoveryTag && imageTag === 'v3.13.3'
                 ? ecs.ContainerImage.fromEcrRepository(repository, 'restore-3.13.3-1bf13a491f4e') : maintenanceImage;
@@ -179,6 +192,7 @@ class EcsStack extends cdk.Stack {
                         TENANT_SECRETS_PROVIDER: 'aws',
                         PG_SSL: 'true',
                         PG_POOL_MAX: '1',
+                        ...(piloto && id === 'RestoreTask' && { RESTORE_PILOT_SLUG: probe }),
                         BACKUP_S3_BUCKET: backupBucketName
                     },
                     secrets: { CONTROL_DATABASE_URL: controlDatabase, ...secrets },
@@ -236,15 +250,17 @@ class EcsStack extends cdk.Stack {
         const container = taskDefinition.addContainer('App', {
             image,
             essential: true,
-            portMappings: [{ containerPort: APP_PORT }],
+            ...(conDemo ? { cpu: 210 } : {}),
+            portMappings: [{ containerPort: puertoWeb }],
             stopTimeout: cdk.Duration.seconds(30),
             linuxParameters: new ecs.LinuxParameters(this, 'LinuxParameters', {
                 initProcessEnabled: true
             }),
             environment: {
                 NODE_ENV: 'production',
-                PORT: String(APP_PORT),
+                PORT: String(puertoWeb),
                 HOSTNAME: '0.0.0.0',
+                PANEL_HABILITADO: 'false',
                 TENANCY_MODE: 'AWS_MULTI_TENANT',
                 TENANT_SECRETS_PROVIDER: 'aws',
                 AWS_REGION: REGION,
@@ -258,14 +274,15 @@ class EcsStack extends cdk.Stack {
                 SESSION_SECRET: ecs.Secret.fromSecretsManager(appSecret, 'SESSION_SECRET'),
                 DEVELOPER_PASSWORD: ecs.Secret.fromSecretsManager(appSecret, 'DEVELOPER_PASSWORD'),
                 SMTP_ENCRYPTION_KEY: ecs.Secret.fromSecretsManager(appSecret, 'SMTP_ENCRYPTION_KEY'),
-                CONTROL_DATABASE_URL: controlDatabase,
+                // El proceso POS conserva su contrato. La conexión del propietario queda en mantenimiento.
+                CONTROL_DATABASE_URL: ecs.Secret.fromSecretsManager(appSecret, 'POS_CONTROL_DATABASE_URL'),
                 NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ecs.Secret.fromSecretsManager(appSecret, 'NEXT_SERVER_ACTIONS_ENCRYPTION_KEY')
             },
             logging: ecs.LogDriver.awsLogs({ logGroup, streamPrefix: 'app' }),
             healthCheck: {
                 command: [
                     'CMD', 'node', '-e',
-                    `fetch('http://127.0.0.1:${APP_PORT}${HEALTH_PATH}').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))`
+                    `fetch('http://127.0.0.1:${puertoWeb}${HEALTH_PATH}').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))`
                 ],
                 interval: cdk.Duration.seconds(30),
                 timeout: cdk.Duration.seconds(5),
@@ -274,13 +291,67 @@ class EcsStack extends cdk.Stack {
             }
         });
 
+        let servicioDemo;
         if (cloudflaredTokenArn !== undefined) {
+            let entrada;
+            if (conDemo) {
+                // Sin secretos, permisos de aplicación ni grupo de acceso a RDS.
+                const redDemo = new ec2.SecurityGroup(this, 'DemoSecurityGroup', {
+                    vpc, allowAllOutbound: false
+                });
+                redDemo.addIngressRule(applicationSecurityGroup, ec2.Port.tcp(3200), 'Entrada desde la web');
+                redDemo.addEgressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(443), 'ECR, S3 y CloudWatch');
+                const dns = new discovery.PrivateDnsNamespace(this, 'DemoNamespace', {
+                    vpc, name: 'cajas.internal'
+                });
+                // Evitar que una consulta con la demo apagada retrase el siguiente arranque.
+                dns.node.defaultChild.addPropertyOverride('Properties.DnsProperties.SOA.TTL', 5);
+                const tareaDemo = new ecs.FargateTaskDefinition(this, 'DemoTask', {
+                    cpu: 256, memoryLimitMiB: 512
+                });
+                tareaDemo.addContainer('Demo', {
+                    image: ecs.ContainerImage.fromEcrRepository(repository, demoTag),
+                    portMappings: [{ containerPort: 3200 }],
+                    linuxParameters: new ecs.LinuxParameters(this, 'DemoLinux', { initProcessEnabled: true }),
+                    environment: { MODO_DEMO: 'separada' },
+                    logging: ecs.LogDriver.awsLogs({ logGroup, streamPrefix: 'demo' }),
+                    healthCheck: {
+                        command: ['CMD', 'wget', '-q', '-O', '/dev/null', '--header=Host: demo.admicash.com',
+                            'http://127.0.0.1:3200/api/health'],
+                        interval: cdk.Duration.seconds(15), timeout: cdk.Duration.seconds(5),
+                        retries: 3, startPeriod: cdk.Duration.seconds(120)
+                    }
+                });
+                // Omitir desiredCount conserva un apagado manual al actualizar el stack.
+                servicioDemo = new ecs.FargateService(this, 'DemoService', {
+                    cluster, taskDefinition: tareaDemo, vpcSubnets: publicSubnets, assignPublicIp: true,
+                    // Conservar el mínimo de la plantilla desplegada al sintetizar en modo estricto.
+                    minHealthyPercent: 50,
+                    securityGroups: [redDemo], circuitBreaker: { rollback: true },
+                    cloudMapOptions: {
+                        cloudMapNamespace: dns, name: 'demo', dnsRecordType: discovery.DnsRecordType.A,
+                        dnsTtl: cdk.Duration.seconds(5)
+                    }
+                });
+                new cdk.CfnOutput(this, 'DemoServiceName', { value: servicioDemo.serviceName });
+                entrada = taskDefinition.addContainer('Entrada', {
+                    image: ecs.ContainerImage.fromEcrRepository(repository, entradaTag),
+                    essential: true, cpu: 14, memoryLimitMiB: 48,
+                    portMappings: [{ containerPort: APP_PORT }],
+                    healthCheck: {
+                        command: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3000/api/health'],
+                        interval: cdk.Duration.seconds(15), timeout: cdk.Duration.seconds(5),
+                        retries: 3, startPeriod: cdk.Duration.seconds(60)
+                    }
+                });
+            }
             const tokenSecretArn = requireContext(app, 'cloudflaredTokenSecretArn');
             if (!/^arn:aws:secretsmanager:us-east-2:\d{12}:secret:[\w/+=.@-]+-[A-Za-z0-9]{6}$/.test(tokenSecretArn)) {
                 throw new Error('cloudflaredTokenSecretArn debe ser el ARN completo de un secreto en us-east-2.');
             }
             const tokenSecret = secretsmanager.Secret.fromSecretCompleteArn(this, 'CloudflaredTokenSecret', tokenSecretArn);
             const cloudflared = taskDefinition.addContainer('Cloudflared', {
+                ...(conDemo ? { cpu: 32 } : {}),
                 image: ecs.ContainerImage.fromRegistry(`cloudflare/cloudflared:${CLOUDFLARED_VERSION}`),
                 essential: true,
                 command: ['tunnel', '--no-autoupdate', '--metrics', CLOUDFLARED_METRICS, 'run'],
@@ -298,6 +369,9 @@ class EcsStack extends cdk.Stack {
                 }
             });
             cloudflared.addContainerDependencies({ container, condition: ecs.ContainerDependencyCondition.HEALTHY });
+            if (entrada) cloudflared.addContainerDependencies({
+                container: entrada, condition: ecs.ContainerDependencyCondition.HEALTHY
+            });
         }
 
         const service = new ecs.FargateService(this, 'Service', {
@@ -314,6 +388,7 @@ class EcsStack extends cdk.Stack {
             healthCheckGracePeriod: cdk.Duration.seconds(60)
         });
 
+        if (servicioDemo) service.node.addDependency(servicioDemo);
         if (disableDevAlb) {
             // CloudFormation necesita un arreglo vacío para retirar el target group del servicio.
             service.node.defaultChild.loadBalancers = [];

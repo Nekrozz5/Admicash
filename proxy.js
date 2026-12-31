@@ -32,6 +32,12 @@ export async function proxy(request) {
             }
             const { origen } = await exigirEntradaPlataforma(request);
             if (pathname === '/plataforma') {
+                // Una vez iniciada la transmisión de la página, notFound() conserva el 200.
+                // Rechazar aquí también las vistas repetidas y los parámetros adicionales.
+                const consulta = request.nextUrl.searchParams;
+                if (consulta.size && (consulta.size !== 1 || !['negocios', 'seguridad'].includes(consulta.get('vista')))) {
+                    return cerrar(404, method);
+                }
                 // Next puede volver a renderizar la página al mutar cookies.
                 // Sobrescribir siempre el método, incluso si lo aporta el cliente.
                 const headers = new Headers(request.headers);

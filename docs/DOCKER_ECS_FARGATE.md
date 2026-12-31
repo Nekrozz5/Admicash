@@ -81,4 +81,4 @@ servicio ECS puede reemplazar la tarea, lo que también afecta al ALB.
 Con dominio, Cloudflare DNS publicará los subdominios mediante el túnel con
 origen `http://localhost:3000` y `Host` preservado. El conector usa TCP/UDP
 `7844` de salida. Consultar los [egresos de la tarea ECS](RED_AWS_VPC_SUBREDES_SG.md#egreso-de-la-tarea-ecs)
-y la [validación de la ruta pública](AWS-DEV.md#cuando-haya-dominio).
+y la [validación de la ruta pública](AWS-DEV.md#dominio-y-túnel).

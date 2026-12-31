@@ -11,12 +11,36 @@ const { prepararAltaPrivada } = require('../../../server/repositories/identidad-
 const panel = 'http://panel.localhost:' + process.env.POS_E2E_BOUND_PORT;
 const boton = (page, name) => page.getByRole('button', { name, exact: true });
 
-// Una invitación por control desechable, justo antes del ensayo (dura cinco minutos).
-async function prepararTitular() {
+function baseTemporal() {
     const base = new URL(process.env.CONTROL_DATABASE_URL).pathname.slice(1);
     if (!/^pos_f3_[a-f0-9]{20}_0$/.test(base) || !/^\d+$/.test(process.env.POS_E2E_BOUND_PORT)) {
         throw new Error('Se necesita el control temporal de Playwright.');
     }
+    return base;
+}
+
+// Solo se retira la identidad de esta prueba. La auditoría conserva sus eventos.
+async function retirarTitularDePrueba() {
+    const base = baseTemporal();
+    const control = new Pool({ connectionString: process.env.CONTROL_DATABASE_URL, max: 1 });
+    try {
+        await enTransaccionPostgres(control, async cliente => {
+            const { rows: [cuenta] } = await cliente.query(`SELECT id FROM plataforma_identidad
+                WHERE current_database() = $1 AND titular AND usuario = 'titular-e2e' FOR UPDATE`, [base]);
+            if (!cuenta) return;
+            await cliente.query('DELETE FROM plataforma_sesiones WHERE actor = $1', [cuenta.id]);
+            await cliente.query('DELETE FROM plataforma_reservas WHERE actor = $1', [cuenta.id]);
+            await cliente.query('DELETE FROM plataforma_retos WHERE actor = $1', [cuenta.id]);
+            await cliente.query('DELETE FROM plataforma_identidad WHERE id = $1', [cuenta.id]);
+        });
+    } finally {
+        await control.end();
+    }
+}
+
+// Una invitación por control desechable, justo antes del ensayo (dura cinco minutos).
+async function prepararTitular() {
+    const base = baseTemporal();
     const datos = {
         usuario: 'titular-e2e', password: randomBytes(20).toString('hex'),
         invitacion: randomBytes(32).toString('hex')
@@ -69,11 +93,44 @@ async function factor(page, titular) {
     await esperarAccion(page, () => page.keyboard.press('Enter'));
 }
 
+// Decodificar los píxeles en memoria. Nunca incluir URI, clave o códigos en diagnósticos.
+async function leerAutenticador(page) {
+    const qr = page.getByRole('img', { name: 'Código QR del autenticador de AdmiCash' });
+    await expect(qr).toBeVisible();
+    const pixeles = await qr.evaluate(canvas => {
+        const { width, height } = canvas;
+        const imagen = canvas.getContext('2d').getImageData(0, 0, width, height);
+        return { width, height, data: Array.from(imagen.data) };
+    });
+    const { readFileSync } = require('node:fs');
+    const { prepareZXingModule, readBarcodes } = require('zxing-wasm/reader');
+    prepareZXingModule({
+        overrides: { wasmBinary: readFileSync(require.resolve('zxing-wasm/reader/zxing_reader.wasm')) }
+    });
+    const resultado = await readBarcodes({ ...pixeles, data: new Uint8ClampedArray(pixeles.data) },
+        { formats: ['QRCode'], textMode: 'Plain' });
+    expect(resultado.length).toBe(1);
+    const manual = page.locator('main details code');
+    await expect(manual).toBeHidden();
+    await page.getByText('Usar la clave manual', { exact: true }).click();
+    await expect(manual).toBeVisible();
+    const clave = await manual.innerText();
+    const texto = resultado[0].text;
+    expect(texto.startsWith('otpauth://totp/AdmiCash:Titular?')).toBe(true);
+    const parametros = new URL(texto).searchParams;
+    expect(parametros.get('issuer') === 'AdmiCash' && parametros.get('algorithm') === 'SHA1'
+        && parametros.get('digits') === '6' && parametros.get('period') === '30').toBe(true);
+    const semilla = parametros.get('secret');
+    expect(Boolean(semilla) && semilla === clave).toBe(true);
+    return semilla;
+}
+
 async function confirmarInscripcion(page, titular) {
-    titular.semilla = await page.locator('main code').innerText();
+    titular.semilla = await leerAutenticador(page);
     await factor(page, titular);
     const reservas = page.getByRole('list', { name: 'Reservas' }).getByRole('listitem');
     await expect(reservas).toHaveCount(8);
+    await expect(page.locator('main canvas, main details code')).toHaveCount(0);
     titular.reserva = await reservas.first().innerText();
     await boton(page, 'Ya los guardé, volver al ingreso').click();
 }
@@ -175,4 +232,4 @@ async function conPanelSuscripciones(browser, { pruebas = false, negocios }, eje
     }
 }
 
-module.exports = { panel, conPanelSuscripciones, inscribirTitular, ingresarPlataforma, credenciales, confirmarInscripcion, esperarAccion };
+module.exports = { panel, retirarTitularDePrueba, conPanelSuscripciones, inscribirTitular, ingresarPlataforma, credenciales, confirmarInscripcion, esperarAccion };

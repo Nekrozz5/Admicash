@@ -1,11 +1,12 @@
 const { createHash } = require('node:crypto');
+const { leerSenal } = require('./lib/senal-respaldo');
 
 function identificador(nombre) {
     return '"' + nombre.replaceAll('"', '""') + '"';
 }
 
 // Comparar la misma vista confirmada que pg_dump, sin enviar filas ni totales a los logs.
-async function inventario(cliente, control, { inmovilizar = false } = {}) {
+async function inventario(cliente, control, { inmovilizar = false, negocio } = {}) {
     await cliente.query("SET LOCAL TIME ZONE 'UTC'");
     await cliente.query("SET LOCAL DateStyle = 'ISO, YMD'");
     await cliente.query("SET LOCAL IntervalStyle = 'postgres'");
@@ -49,12 +50,16 @@ async function inventario(cliente, control, { inmovilizar = false } = {}) {
             if (rows.length < 512) break;
         }
         await cliente.query('CLOSE inventario_filas');
-        hash.update(JSON.stringify([esquema, tabla, filas.digest('hex')]) + '\n');
+        const linea = JSON.stringify([esquema, tabla, filas.digest('hex')]) + '\n';
+        hash.update(linea);
+        // La copia y su verificación incluyen la señal. Solo la decisión de
+        // duplicado separa los datos de negocio de un UPDATE sin efecto.
+        if (negocio && !(esquema === 'respaldo_d08' && tabla === 'cambios')) negocio.update(linea);
     }
     return { version, tablas: String(tablas.length), inventario: hash.digest('hex') };
 }
 
-async function copiarAlCorte(pool, control, generar) {
+async function copiarAlCorte(pool, control, generar, actividad) {
     const cliente = await pool.connect();
     try {
         await cliente.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -62,9 +67,15 @@ async function copiarAlCorte(pool, control, generar) {
             const { rows: [inicio] } = await cliente.query(
                 'SELECT pg_export_snapshot() AS snapshot, statement_timestamp() AS corte'
             );
-            const resumen = await inventario(cliente, control);
+            const corte = inicio.corte.toISOString();
+            const seguimiento = !control && actividad;
+            if (seguimiento && await seguimiento.sinActividad(cliente, corte)) return null;
+            const negocio = seguimiento && createHash('sha256');
+            const resumen = await inventario(cliente, control, { negocio });
+            const metadata = { formato: '1', corte, ...resumen };
+            if (seguimiento && await seguimiento.sinCambios(cliente, metadata, negocio.digest('hex'))) return null;
             await generar(inicio.snapshot);
-            return { formato: '1', corte: inicio.corte.toISOString(), ...resumen };
+            return metadata;
         } finally {
             await cliente.query('ROLLBACK');
         }
@@ -81,7 +92,8 @@ async function cotejarInventario(cliente, metadata, version) {
     if (datos.version !== version || datos.inventario !== metadata.inventario || datos.tablas !== metadata.tablas) {
         throw new Error('El inventario recuperado difiere del corte.');
     }
-    return { corte: metadata.corte, tablas: Number(datos.tablas), coincide: true };
+    const actividad = version !== 'control' && await leerSenal(cliente);
+    return { corte: metadata.corte, tablas: Number(datos.tablas), coincide: true, ...(actividad && { actividad: true }) };
 }
 
 // Comparar definiciones lógicas sin OID ni propietarios. Una copia con las
@@ -118,21 +130,32 @@ async function estructuraOperativa(cliente) {
     return fila.huella;
 }
 
-// Las secuencias no pertenecen al snapshot MVCC del dump. Solo se cotejan
-// para el cambio de base con los procesos del negocio ya detenidos.
-async function inventarioParaReapertura(cliente) {
-    const datos = await inventario(cliente, false, { inmovilizar: true });
+// Las secuencias no pertenecen al snapshot MVCC. En una ronda periódica
+// solo sirven como señal adicional para forzar otra copia si han cambiado.
+async function estructuraYSecuencias(cliente) {
     const { rows: secuencias } = await cliente.query(`
         SELECT schemaname, sequencename, start_value, min_value, max_value, increment_by, cycle, cache_size
         FROM pg_catalog.pg_sequences WHERE schemaname !~ '^pg_'
         ORDER BY schemaname COLLATE "C", sequencename COLLATE "C"
     `);
-    for (const serie of secuencias) {
-        const nombre = identificador(serie.schemaname) + '.' + identificador(serie.sequencename);
-        const { rows: [estado] } = await cliente.query(`SELECT last_value, is_called FROM ${nombre}`);
-        Object.assign(serie, estado);
+    if (secuencias.length) {
+        // Un viaje al servidor en vez de uno por cada secuencia de la base.
+        const consultas = secuencias.map((serie, indice) => {
+            const nombre = identificador(serie.schemaname) + '.' + identificador(serie.sequencename);
+            return `SELECT ${indice} AS indice, last_value, is_called FROM ${nombre}`;
+        });
+        const { rows } = await cliente.query(consultas.join(' UNION ALL '));
+        if (rows.length !== secuencias.length) throw new Error('Lectura incompleta de secuencias.');
+        for (const { indice, last_value, is_called } of rows) {
+            Object.assign(secuencias[indice], { last_value, is_called });
+        }
     }
-    return { ...datos, secuencias, estructura: await estructuraOperativa(cliente) };
+    return { secuencias, estructura: await estructuraOperativa(cliente) };
 }
 
-module.exports = { copiarAlCorte, cotejarInventario, inventarioParaReapertura };
+async function inventarioParaReapertura(cliente) {
+    const datos = await inventario(cliente, false, { inmovilizar: true });
+    return { ...datos, ...await estructuraYSecuencias(cliente) };
+}
+
+module.exports = { copiarAlCorte, cotejarInventario, inventarioParaReapertura, estructuraYSecuencias };

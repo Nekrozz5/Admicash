@@ -1,0 +1,171 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Ensayo temporal de identidad del titular con control desechable y conector exclusivo. Solo define una tarea, sin servicio ni acceso de las cajas.",
+  "Parameters": {
+    "Vpc": { "Type": "AWS::EC2::VPC::Id", "Description": "Red de desarrollo comprobada antes del ensayo" },
+    "CaPublicaDer": {
+      "Type": "String", "MinLength": 256, "MaxLength": 4096,
+      "AllowedPattern": "[A-Za-z0-9+/]+={0,2}",
+      "Description": "Certificado publico de la autoridad temporal en DER base64, sin la clave"
+    }
+  },
+  "Mappings": {
+    "Regiones": {
+      "us-east-2": { "Paquete": "programa-cajas@sha256:6aac16650dd78525d7e5fa5514fc9b26073f3dcdb33168a8977ae70edee4afe4" }
+    }
+  },
+  "Resources": {
+    "Salida": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Metadata": { "com.aws.cloudformation.Context": {
+        "why": "La tarea se conecta hacia el exterior.",
+        "must": ["Sin entrada ni salida PostgreSQL. Asociar exclusivamente este grupo en RunTask."]
+      } },
+      "Properties": {
+        "VpcId": { "Ref": "Vpc" },
+        "GroupDescription": "Solo HTTPS y transporte saliente del tunel de ensayo",
+        "SecurityGroupEgress": [
+          { "IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "CidrIp": "0.0.0.0/0" },
+          { "IpProtocol": "tcp", "FromPort": 7844, "ToPort": 7844, "CidrIp": "0.0.0.0/0" },
+          { "IpProtocol": "udp", "FromPort": 7844, "ToPort": 7844, "CidrIp": "0.0.0.0/0" }
+        ]
+      }
+    },
+    "Config": {
+      "Type": "AWS::SecretsManager::Secret",
+      "DeletionPolicy": "Delete", "UpdateReplacePolicy": "Delete",
+      "Metadata": { "com.aws.cloudformation.Context": {
+        "why": "Configuración de un titular ficticio, inicialmente vacía.",
+        "must": ["Entregar solo al panel. Retirar al cerrar el ensayo."]
+      } },
+      "Properties": { "Name": { "Fn::Sub": "${AWS::StackName}/identidad" } }
+    },
+    "Tunel": {
+      "Type": "AWS::SecretsManager::Secret",
+      "DeletionPolicy": "Delete", "UpdateReplacePolicy": "Delete",
+      "Metadata": { "com.aws.cloudformation.Context": {
+        "why": "Credencial efímera para un único conector.",
+        "must": ["No reutilizar el túnel de las cajas. Retirar el secreto con la pila."]
+      } },
+      "Properties": { "Name": { "Fn::Sub": "${AWS::StackName}/tunel" } }
+    },
+    "Ejecucion": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": { "com.aws.cloudformation.Context": {
+        "why": "ECS obtiene la imagen y entrega dos secretos separados.",
+        "must": ["Sin rol para la aplicación ni permisos de escritura."]
+      } },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [{
+            "Effect": "Allow", "Principal": { "Service": "ecs-tasks.amazonaws.com" },
+            "Action": "sts:AssumeRole",
+            "Condition": {
+              "StringEquals": { "aws:SourceAccount": { "Ref": "AWS::AccountId" } },
+              "ArnLike": { "aws:SourceArn": { "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*" } }
+            }
+          }]
+        },
+        "Policies": [{
+          "PolicyName": "LeerImagenYSecretosDeEnsayo",
+          "PolicyDocument": {
+            "Version": "2012-10-17",
+            "Statement": [
+              { "Effect": "Allow", "Action": "ecr:GetAuthorizationToken", "Resource": "*" },
+              {
+                "Effect": "Allow",
+                "Action": ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"],
+                "Resource": { "Fn::Sub": "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/programa-cajas" }
+              },
+              { "Effect": "Allow", "Action": "secretsmanager:GetSecretValue", "Resource": [{ "Ref": "Config" }, { "Ref": "Tunel" }] }
+            ]
+          }
+        }]
+      }
+    },
+    "Definicion": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Metadata": { "com.aws.cloudformation.Context": {
+        "why": "Los procesos de identidad y túnel se comunican por loopback en una única tarea.",
+        "must": ["Separar datos privados y certificado público.", "No abrir puertos, montar respaldos ni iniciar un servicio."]
+      } },
+      "Properties": {
+        "Family": { "Ref": "AWS::StackName" },
+        "Cpu": "512", "Memory": "2048", "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": ["FARGATE"],
+        "RuntimePlatform": { "CpuArchitecture": "X86_64", "OperatingSystemFamily": "LINUX" },
+        "ExecutionRoleArn": { "Fn::GetAtt": ["Ejecucion", "Arn"] },
+        "Volumes": [{ "Name": "Trabajo" }, { "Name": "Confianza" }],
+        "ContainerDefinitions": [
+          {
+            "Name": "Preparar", "Essential": false, "User": "0:0",
+            "Image": { "Fn::Sub": [
+              "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/${Paquete}",
+              { "Paquete": { "Fn::FindInMap": ["Regiones", { "Ref": "AWS::Region" }, "Paquete"] } }
+            ] },
+            "ReadonlyRootFilesystem": true,
+            "LinuxParameters": { "Capabilities": { "Drop": ["ALL"] } },
+            "MountPoints": [
+              { "SourceVolume": "Trabajo", "ContainerPath": "/trabajo", "ReadOnly": false },
+              { "SourceVolume": "Confianza", "ContainerPath": "/confianza", "ReadOnly": false }
+            ],
+            "Environment": [{ "Name": "CA_DER", "Value": { "Ref": "CaPublicaDer" } }],
+            "EntryPoint": ["/usr/local/bin/node", "-e"],
+            "Command": [{ "Fn::Join": ["\n", [
+              "const fs = require('node:fs');",
+              "const { X509Certificate } = require('node:crypto');",
+              "const ca = new X509Certificate(Buffer.from(process.env.CA_DER, 'base64'));",
+              "if (!ca.ca || !ca.verify(ca.publicKey) || ca.raw.toString('base64') !== process.env.CA_DER) process.exit(1);",
+              "if (Date.parse(ca.validFrom) > Date.now() || Date.parse(ca.validTo) <= Date.now()) process.exit(1);",
+              "if (fs.readdirSync('/trabajo').length || fs.readdirSync('/confianza').length) process.exit(1);",
+              "fs.chmodSync('/trabajo', 0o1777);",
+              "fs.chmodSync('/confianza', 0o755);",
+              "fs.writeFileSync('/confianza/ca.pem', ca.toString(), {flag:'wx', mode:0o444});",
+              "fs.chmodSync('/confianza/ca.pem', 0o444);"
+            ]] }]
+          },
+          {
+            "Name": "Panel", "Essential": true, "User": "70:70",
+            "Image": { "Fn::Sub": [
+              "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/${Paquete}",
+              { "Paquete": { "Fn::FindInMap": ["Regiones", { "Ref": "AWS::Region" }, "Paquete"] } }
+            ] },
+            "ReadonlyRootFilesystem": true,
+            "LinuxParameters": { "Capabilities": { "Drop": ["ALL"] }, "InitProcessEnabled": true },
+            "DependsOn": [{ "ContainerName": "Preparar", "Condition": "SUCCESS" }],
+            "Secrets": [{ "Name": "PANEL_ENSAYO", "ValueFrom": { "Ref": "Config" } }],
+            "MountPoints": [
+              { "SourceVolume": "Trabajo", "ContainerPath": "/tmp", "ReadOnly": false },
+              { "SourceVolume": "Confianza", "ContainerPath": "/confianza", "ReadOnly": true }
+            ],
+            "HealthCheck": {
+              "Command": ["CMD", "/usr/local/bin/node", "-e", { "Fn::Join": ["\n", [
+                "const ca = require('node:fs').readFileSync('/confianza/ca.pem');",
+                "const host = 'panel.admicash.com';",
+                "const opciones = { hostname:'127.0.0.1', port:8443, path:'/plataforma', ca, servername:host, rejectUnauthorized:true, headers:{host,'x-forwarded-proto':'https'} };",
+                "require('node:https').get(opciones, res => {res.resume(); process.exit(res.statusCode === 403 ? 0 : 1);}).on('error', () => process.exit(1));"
+              ]] }],
+              "Interval": 10, "Timeout": 5, "Retries": 3, "StartPeriod": 30
+            },
+            "StopTimeout": 40
+          },
+          {
+            "Name": "Conector", "Essential": true,
+            "Image": "cloudflare/cloudflared@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6",
+            "ReadonlyRootFilesystem": true,
+            "LinuxParameters": { "Capabilities": { "Drop": ["ALL"] } },
+            "DependsOn": [{ "ContainerName": "Panel", "Condition": "HEALTHY" }],
+            "Secrets": [{ "Name": "TUNNEL_TOKEN", "ValueFrom": { "Ref": "Tunel" } }],
+            "MountPoints": [{ "SourceVolume": "Confianza", "ContainerPath": "/confianza", "ReadOnly": true }],
+            "Command": ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run"],
+            "HealthCheck": {
+              "Command": ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"],
+              "Interval": 15, "Timeout": 5, "Retries": 3, "StartPeriod": 60
+            }
+          }
+        ]
+      }
+    }
+  }
+}

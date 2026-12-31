@@ -70,6 +70,7 @@ function fichaNegocio(fila) {
 const OPERACIONES_PUBLICAS = new Set([
     'alta', 'renovar_alta', 'preparar', 'inscribir', 'ingreso', 'factor', 'confirmar',
     'recuperar', 'sesion', 'cerrar', 'cerrar_todas', 'cambiar_password', 'bloquear',
+    'custodia.solicitar', 'custodia.confirmar',
     'negocios.leer', 'auditoria.leer',
     'planes.leer', 'planes.versionar', 'planes.asignar',
     'suscripciones.leer', 'suscripciones.resumen', 'suscripciones.gestionar', 'cupos.leer',

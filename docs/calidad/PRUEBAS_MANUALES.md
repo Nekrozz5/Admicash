@@ -1,5 +1,7 @@
 # Pruebas manuales del POS
 
+Los recorridos de Chromium con sufijo `.historico.js` documentan el panel anterior y quedan fuera del piloto. [La prueba del titular](../../tests/e2e/plataforma.spec.js) comprueba que esas vistas devuelvan 404 con una sesión válida.
+
 Ejecuta los casos con datos sintéticos en un negocio y bases de prueba. Para
 comparar datos persistidos usa consultas de lectura en la base del negocio.
 Cada fila describe una comprobación por realizar. Registra ID de la regla,
@@ -491,7 +493,7 @@ Usar exclusivamente un control desechable, dos comercios sintéticos con el mism
 <a id="m48"></a>
 ### M48 · Planes preliminares y continuidad del negocio
 
-Usa un control desechable con migración de planes v2, dos negocios sintéticos y un titular con `sesion`, `negocios.leer`, `planes.leer`, `planes.versionar` y `planes.asignar`. Abre un turno con fondo de Bs 100 y cobra Bs 25 en efectivo en el primero. El [recorrido automatizado](../../tests/e2e/planes.spec.js) prepara el laboratorio con `npm run test:e2e -- planes.spec.js`.
+Usa un control desechable con migración de planes v2, dos negocios sintéticos y un titular con `sesion`, `negocios.leer`, `planes.leer`, `planes.versionar` y `planes.asignar`. Abre un turno con fondo de Bs 100 y cobra Bs 25 en efectivo en el primero. El [recorrido automatizado](../../tests/e2e/planes.historico.js) prepara el laboratorio con `npm run test:e2e -- planes.spec.js`.
 
 | Acciones | Resultado esperado |
 | --- | --- |
@@ -503,7 +505,7 @@ Usa un control desechable con migración de planes v2, dos negocios sintéticos 
 <a id="m49"></a>
 ### M49 · Vigencia comercial y recuperación de una venta
 
-Usa un control temporal con plataforma v3 y dos negocios de ensayo. El titular necesita `sesion`, `negocios.leer`, `suscripciones.leer` y `suscripciones.gestionar`. El [recorrido de Chromium](../../tests/e2e/suscripciones.spec.js) se ejecuta con `npm run test:e2e -- suscripciones.spec.js`. Los cortes con reloj fijo se comprueban en [PostgreSQL](../../tests/integration/postgres-suscripciones.test.js).
+Usa un control temporal con plataforma v3 y dos negocios de ensayo. El titular necesita `sesion`, `negocios.leer`, `suscripciones.leer` y `suscripciones.gestionar`. El [recorrido de Chromium](../../tests/e2e/suscripciones.historico.js) se ejecuta con `npm run test:e2e -- suscripciones.spec.js`. Los cortes con reloj fijo se comprueban en [PostgreSQL](../../tests/integration/postgres-suscripciones.test.js).
 
 | Acciones | Resultado esperado |
 | --- | --- |
@@ -515,7 +517,7 @@ Usa un control temporal con plataforma v3 y dos negocios de ensayo. El titular n
 <a id="m50"></a>
 ### M50 · Prueba gratuita y conversión
 
-Usa un control temporal con plataforma v3 y la extensión de pruebas, dos negocios sintéticos y los permisos de M49. El titular debe poder consultar el plan asignado para revisar la conversión. El [recorrido de Chromium](../../tests/e2e/prueba.spec.js) se ejecuta con `npm run test:e2e -- prueba.spec.js`. Los cortes exactos y la competencia se comprueban con [PostgreSQL](../../tests/integration/postgres-prueba.test.js).
+Usa un control temporal con plataforma v3 y la extensión de pruebas, dos negocios sintéticos y los permisos de M49. El titular debe poder consultar el plan asignado para revisar la conversión. El [recorrido de Chromium](../../tests/e2e/prueba.historico.js) se ejecuta con `npm run test:e2e -- prueba.spec.js`. Los cortes exactos y la competencia se comprueban con [PostgreSQL](../../tests/integration/postgres-prueba.test.js).
 
 | Acciones | Resultado esperado |
 | --- | --- |
@@ -529,7 +531,7 @@ Resumen con la ficha de pruebas. Durante la vigencia deben mostrar «En prueba»
 el corte a las 00:00 de La Paz y los días restantes. Al vencer deben indicar
 el alta ordinaria, con solicitud reservada al propietario del negocio y sin
 gracia de pago. La prueba vencida conserva el turno abierto. Contrasta los
-[avisos de pago en Chromium](../../tests/e2e/suscripciones.spec.js#L139) y el
+[avisos de pago en Chromium](../../tests/e2e/suscripciones.historico.js#L139) y el
 [corte con reloj controlado](../../tests/unit/presentacion-suscripciones.test.js).
 Los casos focalizados de ambos archivos de navegador pasaron en laboratorio.
 Usa controles desechables del fixture para separar los inventarios de M49
@@ -542,7 +544,7 @@ Usa dos negocios sintéticos con los mismos IDs locales y bases operativas v30,
 como en el ensayo vigente. El mínimo histórico de cupos es operativa v28 y
 catálogo de plataforma v2. El laboratorio puede usar control v3. El titular
 necesita los permisos de consulta y asignación de M48. Ejecuta
-[el recorrido de Chromium](../../tests/e2e/cupos.spec.js) con
+[el recorrido de Chromium](../../tests/e2e/cupos.historico.js) con
 `npm run test:e2e -- cupos.spec.js` y contrasta [las carreras del servidor](../../tests/integration/postgres-cupos.test.js)
 con `npm run test:postgres`. Evita capturas de credenciales o códigos.
 
@@ -573,7 +575,7 @@ Si una recarga interrumpe la confirmación, busca la referencia en el historial 
 <a id="m53"></a>
 ### M53 · Alta de negocio y recuperación
 
-En un clúster desechable con los permisos de [alta de negocios](../REGLAS_NEGOCIO.md#alta-de-negocios-en-laboratorio), ejecuta `npm run test:e2e -- alta.spec.js`. El [recorrido de Chromium](../../tests/e2e/alta.spec.js) prepara el control v3, la extensión de altas y una base vacía del mismo lote. Usa el procesador de laboratorio y dobles de recursos externos. Para contrastar pago, prueba, permisos y aislamiento ejecuta `npm run test:postgres`.
+En un clúster desechable con los permisos de [alta de negocios](../REGLAS_NEGOCIO.md#alta-de-negocios-en-laboratorio), ejecuta `npm run test:e2e -- alta.spec.js`. El [recorrido de Chromium](../../tests/e2e/alta.historico.js) prepara el control v3, la extensión de altas y una base vacía del mismo lote. Usa el procesador de laboratorio y dobles de recursos externos. Para contrastar pago, prueba, permisos y aislamiento ejecuta `npm run test:postgres`.
 
 | Pasos en el panel a 360 px | Resultado esperado para PANEL-003 |
 | --- | --- |
@@ -672,6 +674,7 @@ y la recepción real de los códigos.
 
 | Precondiciones | Acciones | Resultado esperado |
 | --- | --- | --- |
+| BKP-001. Dos negocios y su control, cierre anterior verificado y operaciones de prueba posteriores. | Medir durante la jornada con el panel encendido y apagado. Recuperar cada negocio en destino independiente con el otro disponible. Simular también que falta el punto reciente y contrastar el cierre anterior con pagos y revocaciones. | Punto sano de hasta 30 minutos y ambas cajas con un cobro nuevo conciliado en hasta 15 minutos desde el incidente. El cierre de emergencia se informa aparte y exige conciliación. Una lectura aislada o una recuperación con diferencias no aprueban la jornada. |
 | NOT-001 y NOT-003. Instancia desechable del procesador, base y proveedor SMTP de ensayo autorizados. | Interrumpir solo la instancia de prueba durante un envío. Con otra instancia de ensayo y la misma clave de cifrado, comprobar el turno, recuperar el trabajo al vencer la reserva y cerrar un segundo turno. Conciliar con el proveedor y el buzón antes de un reenvío adicional autorizado. | La instancia de reemplazo descifra la configuración, conserva destinatarios, recupera el trabajo del primer arqueo y envía el nuevo Excel. Ambos cierres quedan guardados. La evidencia identifica las posibles recepciones duplicadas tras una aceptación incierta. |
 | Dos copias aisladas de negocios con v11 como origen histórico y respaldos de prueba. | Aplicar v12 y las pendientes hasta v30. Ensayar la recuperación de cada copia siguiendo [Contabilidad D](../CONTABILIDAD_D_V12.md#antes-de-aplicar-la-v12) y los controles del [procedimiento de respaldos](../RESPALDOS_S3.md#ensayo-aislado-de-restauración). Comparar prefijo, versión, SHA-256, historial, conteos y datos representativos. | Se valida versión y objeto de cada negocio. La restauración recupera su versión y sus datos esperados sin intercambiar negocios. Se registra el alcance del despliegue pendiente por base. |
 
@@ -843,13 +846,13 @@ un doble o una fecha de última copia no cierran ninguna fila de destino.
 | Control y responsable propuesto | Referencia local | Evidencia exigida en destino | Bloqueo | Reversión o contención |
 | --- | --- | --- | --- | --- |
 | Reserva de `panel` · Administración de plataforma | [M53](#m53), PANEL-003 | Inventario de slugs y alias normalizados sin colisión, rechazo de alta y de acceso POS en ese host incluso apagado. | Colisión o resolución como negocio. | Mantener reservado, cerrar la ruta y conciliar el registro sin reasignar clientes. |
-| DNS y acceso · Redes | [Ingreso previsto](../AWS-DEV.md#cuando-haya-dominio) | Registro y ruta aprobados para el panel y dos comercios de ensayo. Verificar precedencia frente al comodín, Host preservado y acceso directo al origen bloqueado. | Host sustituido, ruta alternativa abierta o resolución cruzada. | Restaurar la regla previa del panel con denegación explícita frente al comodín. Conservar rutas POS. |
+| DNS y acceso · Redes | [Ingreso previsto](../AWS-DEV.md#dominio-y-túnel) | Registro y ruta aprobados para el panel y dos comercios de ensayo. Verificar precedencia frente al comodín, Host preservado y acceso directo al origen bloqueado. | Host sustituido, ruta alternativa abierta o resolución cruzada. | Restaurar la regla previa del panel con denegación explícita frente al comodín. Conservar rutas POS. |
 | HTTPS y origen · Seguridad de aplicaciones | [M11](#m11), [M47](#m47), AUTH-007 | Certificado y cadena válidos, único protocolo HTTPS reenviado, origen exacto de `PANEL_ORIGEN`, sustitución de `X-Panel-Ingress`, rechazo de origen hermano y CSRF inválido. Cookie `__Host-admicash_panel` Secure, HttpOnly, Strict, sin Domain y respuesta privada sin caché. | Falla una negativa, el ingreso o la separación de cookies. | Cerrar el ingreso central, revocar sesiones afectadas y volver a las reglas validadas. |
 | Titular y recuperación · Titular y custodio | [Identidad y pérdida de dispositivo](../SEGURIDAD.md#identidad-del-dueño-de-admicash), PANEL-001 | Verificación privada, claves separadas y custodiadas fuera de copias, reloj sincronizado, TOTP nuevo, reservas de uso único, reinscripción y revocación de sesiones comprobadas. Procedimiento de pérdida total autorizado. | Sin recuperación comprobada o sin control del custodio. | Bloquear el mismo titular, revocar accesos y abrir incidente privado. Conservar UUID e historial. |
 | Alta y privilegios · Operaciones y seguridad | [Límites del procesador](../ALTAS_PLATAFORMA.md), M53 | Contrato persistente y ejecutor real independiente. Probar permisos efectivos de SQL y del proveedor, denegar a la web DDL, creación de bases y roles, lanzamiento de tareas y acceso a secretos privilegiados. Separar migrador, aplicación y custodio, revisar `DEVELOPER_PASSWORD`. Confirmar propiedad y reintento por UUID tras corte. | Solo hay adaptadores de ensayo o permisos excesivos. | Detener nuevas tomas, mantener suspendida la reserva y conciliar los mismos recursos antes de reanudar. |
 | Migraciones · Administración de bases | [Arquitectura](../ARQUITECTURA_MULTI_TENANT.md), MIG-001 a 003 | Inventario de control y de cada operativa, incluidas suspendidas y altas sin base. Probar instalación, actualización, fallo y reintento en copias aisladas. Conciliar versiones, extensiones autorizadas, datos, permisos y resolución por negocio. | La evidencia de control v3 y operativa v30 corresponde al laboratorio. Sigue pendiente la ruta productiva. | Parar el lote, revertir la transacción fallida, aislar el destino y volver a la versión compatible. Preservar historial. |
 | Copia y restauración de `control_plane` · Responsable de continuidad | [Registro](../ARQUITECTURA_MULTI_TENANT.md#registro-de-control), PANEL-002 | Copia propia cifrada, versionada y verificada, retención y acceso probados. Restauración aislada sin tráfico, cotejo de titulares, inventario, planes, altas, casos y auditoría. Conciliar el punto de corte con las operativas y medir pérdida y tiempo frente a objetivos acordados. | Verificado en laboratorio. Falta ensayar el [procedimiento central](../RESPALDOS_S3.md#recuperación-independiente-de-control_plane) en destino. La copia por negocio no incluye control. | Mantener panel y altas cerrados, conservar origen y versiones, aislar la copia y evitar reutilizar sesiones antiguas. |
-| Copia y restauración por negocio · Administración de bases | [Restauración de desarrollo](../RESPALDOS_S3.md#ensayo-aislado-de-restauración), BKP-001, [M23](#m23) | Por base, versión exacta, integridad, cifrado, retención y recuperación en destino independiente. Validar historial vigente, usuarios, cajas y saldos. Registrar disponibilidad de B antes, durante y después de recuperar A y medir tiempos y pérdida. | v29 y v30 verificadas en laboratorio. En AWS dev se recuperaron las copias v29 de ambos negocios con continuidad y limpieza. Falta comprobar en destino el cotejo del corte, la reapertura en 15 minutos, la pérdida máxima de 5 minutos y el control central. | Interrumpir el cambio de conexión, aislar la copia y conservar la base y el respaldo originales. |
+| Copia y restauración por negocio · Administración de bases | [Restauración de desarrollo](../RESPALDOS_S3.md#ensayo-aislado-de-restauración), BKP-001, [M23](#m23) | Por base, versión exacta, integridad, cifrado, retención y recuperación en destino independiente. Validar historial vigente, usuarios, cajas y saldos. Registrar disponibilidad de B antes, durante y después de recuperar A y medir tiempos y pérdida. | v29 y v30 verificadas en laboratorio. En AWS dev se recuperaron las copias v29 de ambos negocios con continuidad y limpieza. Falta comprobar en destino el cotejo del corte, la reapertura en 15 minutos, la pérdida máxima de 30 minutos durante toda la operación, la recuperación de emergencia desde el cierre anterior y el control central. | Interrumpir el cambio de conexión, aislar la copia y conservar la base y el respaldo originales. |
 | Invitación, caja y continuidad · Operaciones y propietario | [M54](#m54), [M49](#m49), [M51](#m51), M58 | Canal privado aprobado, acuse, rebote, caducidad, revocación, canje único y terminal física. Repetir aislamiento A/B, cupos, turno y renovación con condiciones aprobadas. Verificar invalidación de sesión anterior al reactivar cajero. | Entrega simulada, términos sin aprobar o sesión antigua reutilizable. | Suspender nuevas altas o reactivaciones afectadas. Consultar recibos antes de reintentar y preservar turnos y pendientes. |
 | Soporte y auditoría · Responsable de soporte | [M56](#m56), SOP-001 | Verificar permisos, nota privada, denegaciones, correlaciones y auditoría sin texto sensible. Aprobar retención, casos inactivos, copias y eliminación o anonimización tras el plazo de consulta. | Exposición, historial incompleto, operación rotulada «otra» sin identificar o política pendiente. | Retirar permisos de soporte y cerrar su acceso. Preservar expedientes y eventos. |
 | Alertas · Guardia de operaciones | [Fallos y recuperación](../ALTAS_PLATAFORMA.md#contrato-persistido-y-recuperación) | Probar umbrales y recepción por guardia para ingreso, errores, MFA, altas estancadas, auditoría, conexiones, fallos y antigüedad de copias. Anotar acuse, escalamiento y resolución sin datos privados. | Falta detección o respuesta ensayada. | Detener apertura, aislar el componente y restablecer la supervisión anterior. |

@@ -33,7 +33,7 @@ Datos: App → TLS:5432 RDS en subredes database aisladas
 La tarea Fargate usa subredes públicas con IP pública para el egreso por
 Internet Gateway. `cloudflared` inicia las conexiones a Cloudflare desde
 la tarea y reenvía las peticiones a Next.js por loopback. La publicación
-del túnel requiere el [dominio, DNS y ruta comodín](AWS-DEV.md#cuando-haya-dominio).
+del túnel requiere el [dominio, DNS y ruta comodín](AWS-DEV.md#dominio-y-túnel).
 
 ## Security Groups
 

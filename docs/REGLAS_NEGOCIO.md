@@ -2,20 +2,38 @@
 
 ## Panel central de AdmiCash
 
-- El host reservado `panel` lleva de la raíz a `/plataforma`. El acceso corresponde al titular de AdmiCash. Ningún rol del comercio concede acceso y la sesión central tampoco autoriza operaciones del POS.
+- Cuando se autorice el ingreso exclusivo del titular de AdmiCash, el host reservado `panel` llevará de la raíz a `/plataforma`. La entrada compartida de negocios y demo mantiene cerrado ese host. Ningún rol del comercio concede acceso y la sesión central tampoco autoriza operaciones del POS.
+- En `admicash.com`, la revisión y confirmación de altas reservan `demo` para la demostración pública, incluso cuando el servicio está apagado. Se ignoran mayúsculas y espacios exteriores. La reserva conserva el ejemplo local y permite nombres distintos como `demo-2`.
 - El alta requiere la invitación preparada en privado. Tras confirmar el autenticador, guardar las ocho reservas fuera del dispositivo e ingresar con contraseña y un código nuevo. Canjear una reserva exige la contraseña, invalida factor, reservas y sesiones anteriores y obliga a inscribir el nuevo autenticador. Consultar [Seguridad](SEGURIDAD.md#identidad-del-dueño-de-admicash) para custodia, plazos y pérdida total.
 - El resumen cuenta el registro de control completo. En Negocios los totales corresponden a todo el filtro de estado y búsqueda, antes de paginar. La versión y la preparación son las registradas en control. La fecha de copia por sí sola no acredita restauración.
-- La auditoría central permite buscar por actor, destino y días inclusivos de La Paz. La autorización y la consulta de la ficha son eventos distintos. La ficha enlaza al historial por destino. Las ventas y el historial operativo quedan en cada negocio.
-- La fila y el detalle de auditoría muestran el identificador exacto de cada operación admitida, como `altas.procesar` y `soporte.panel.responder`. Las operaciones y motivos fuera del catálogo se muestran como «otra» y «otro». La proyección conserva la referencia del evento y excluye formularios, notas, mensajes, errores y credenciales. El panel sigue apagado en destino conforme a las [verificaciones previas a publicar](calidad/PRUEBAS_MANUALES.md#matriz-de-preparación-para-publicar).
+- El titular del piloto consulta el directorio y la mensualidad y puede ejecutar las cuatro decisiones comerciales descritas abajo. Conserva la gestión de su sesión y credencial. La consulta de auditoría, altas de negocios, soporte, planes, cupos, pruebas, suscripciones programadas y cobros quedan fuera del piloto, incluso por petición directa. Las ventas y el historial operativo quedan en cada negocio.
+- La autorización y la consulta de una ficha generan eventos internos distintos. El panel sigue apagado en destino conforme a las [verificaciones previas a publicar](calidad/PRUEBAS_MANUALES.md#matriz-de-preparación-para-publicar).
 
-### Centro de soporte técnico
+### Mensualidad manual del piloto en laboratorio
+
+Cada negocio tiene una fecha de aviso opcional y una decisión de suspensión comercial. Sin registro inicial, la caja conserva las autorizaciones habituales. Al empezar el día indicado en `America/La_Paz` se muestra la señal de vencimiento al consultar la vigencia. Pasar esa fecha por sí solo permite seguir trabajando.
+
+| Decisión | Efecto |
+| --- | --- |
+| Fijar fecha | Guarda el día civil elegido, incluso pasado. Mantiene la decisión comercial. |
+| Renovar | Suma un mes a la fecha vigente o de hoy. Si falta o ya pasó, cuenta desde hoy. Conserva el día de referencia y usa el último día del mes cuando haga falta. Del 31 de enero pasa a fin de febrero y después al 31 de marzo. Mantiene la suspensión. |
+| Suspender | Conserva la fecha y bloquea únicamente las aperturas nuevas del negocio elegido. |
+| Reactivar | Retira la suspensión comercial y conserva la fecha. Siguen vigentes el estado técnico, la autorización local y las condiciones de la caja. |
+
+La decisión se consulta en control al abrir, incluso con el panel detenido. Un turno abierto conserva la [recuperación de pendientes](VENTAS_OFFLINE.md#borradores-y-cobros-en-revisión), la conciliación y el cierre con sus comprobaciones habituales. La reapertura autorizada del turno original conserva su propio permiso. Ninguna decisión confirma un pago, cambia el estado técnico ni afecta a otro negocio.
+
+Cada cambio lleva la revisión consultada y un identificador único. Si se pierde la respuesta, reenvía la misma petición con ese identificador. Si sigue siendo el último cambio, se recupera la revisión guardada. Ante una revisión superada, una clave reutilizada con otros datos o una decisión incompatible, consulta de nuevo antes de confirmar. El [contrato del piloto](SEGURIDAD.md#vigencia-manual-en-control-de-ensayo) se ensaya por separado del laboratorio anterior de suscripciones.
+
+### Centro de soporte técnico fuera del piloto manual
 
 - En **Administración → Centro de soporte técnico**, el propietario abre y sigue sus solicitudes. Cada acción toma el negocio y el autor de la sesión vigente. El número sirve como referencia. El enlace del caso solo abre para su autor en el host del negocio.
 - En **Soporte técnico** del panel central, el titular autorizado consulta la bandeja y puede asignarse un caso. Cada acción vuelve a comprobar host, origen, sesión y prueba CSRF. Además de `negocios.leer`, exige `soporte.leer` y, para escribir, `soporte.gestionar`. Consultar actividad interna o escribir notas exige `soporte.interno`. La auditoría registra decisiones sin copiar mensajes ni credenciales.
 - La conversación muestra mensajes, respuestas visibles y cambios de estado con fecha de La Paz y autor. La asignación y las notas se consultan en actividad interna, con su propio recuento. El flujo actual entrega las respuestas en el seguimiento del caso y prescinde de avisos administrativos y correo.
 - Un caso admite mensajes mientras esté abierto. El solicitante y el titular autorizado pueden cerrarlo y reabrirlo, conservando el responsable y el historial. Ante un conflicto, vuelve a consultar. Si se pierde la respuesta del envío, usa **Reintentar envío** en la misma vista para repetir los datos con el mismo identificador.
 - El asunto admite hasta 120 caracteres y cada mensaje hasta 2000. Usa texto con la información mínima y evita contraseñas, códigos, datos de terceros, documentos o evidencia de caja. La gestión de soporte se limita al expediente y carece de controles para adjuntos o acceso delegado al POS.
-- El último cierre marca el inicio de los 180 días de consulta y reapertura. Vencido ese plazo, el expediente permanece almacenado con acceso ordinario caducado. La activación requiere instalar la extensión en control y conceder permisos al titular. Queda pendiente aprobar la eliminación o anonimización física y los plazos de copias.
+- El último cierre inicia los 180 días de consulta y reapertura. Vencido ese plazo, el sistema impide el acceso ordinario y todavía conserva el expediente. La activación requiere instalar la extensión en control y conceder permisos al titular.
+- Para el piloto, el titular aprobó restringir el acceso a los casos de negocios inactivos y retirar el contenido identificable tras esos 180 días. La inactividad del negocio por sí sola no cierra un caso. Solo debe quedar la auditoría mínima, sin asuntos, mensajes, notas ni datos personales. Las [copias de seguridad](RESPALDOS_S3.md#retención) tienen sus propios plazos de retención.
+- Antes de habilitar soporte falta comprobar la retirada efectiva del contenido y evitar que la restauración de una copia vuelva a exponer expedientes vencidos. Mantener el historial de auditoría protegido frente a modificaciones desde la web.
 
 ## Alta de negocios en laboratorio
 
@@ -44,6 +62,8 @@
 - Una referencia heredada sin asignación conserva los permisos actuales. Una reducción conserva los datos históricos, el cierre de turno, la conciliación y las correcciones de integridad con sus autorizaciones habituales.
 
 ## Suscripciones y vencimientos en laboratorio
+
+Estas reglas de plataforma v3 pertenecen al ensayo anterior. El piloto manual usa el [control de identidad v1 con mensualidad independiente](#mensualidad-manual-del-piloto-en-laboratorio).
 
 - Solo en el control temporal de pruebas con plataforma v3. El titular consulta el resumen y la ficha con `negocios.leer` y `suscripciones.leer`. Registrar un cambio requiere `negocios.leer` y `suscripciones.gestionar`. Cada acción central comprueba la entrada, el origen, la sesión y la prueba CSRF. La auditoría guarda el resultado y su motivo sin copiar el formulario.
 - El resumen comercial incluye todos los negocios, aun suspendidos o migrando. Los activos comerciales son los vigentes. Gracia, vencida, cancelada, programada y sin registro son grupos separados. Los próximos vencimientos cuentan negocios con un corte futuro efectivo, incluso tras un cambio programado. Se muestran los diez primeros y el listado completo. Esa cifra se superpone a los estados y no se suma al total.

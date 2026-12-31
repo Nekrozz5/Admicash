@@ -13,6 +13,7 @@ const { configurarResolverSecretsManagerDesdeEntorno } = require('../server/tena
 const { obtenerPoolTenant, obtenerTenantPorSlug } = require('../server/tenancy/tenant-registry');
 const { prepararConexion } = require('./backup-postgres');
 const { cotejarInventario } = require('./recovery-snapshot');
+const { validarPiloto } = require('./lib/pareja-recuperacion');
 
 // Sin --probe se conserva exclusivamente la pareja histórica.
 const sondasHistoricas = new Map([['cafeteria', 'verificacion-rds'], ['verificacion-rds', 'cafeteria']]);
@@ -61,7 +62,7 @@ function consultar(pool, text, values = []) {
     return pool.query({ text, values, query_timeout: 5000 });
 }
 
-async function comprobarSegundo(tenant, fase) {
+async function comprobarSegundo(tenant, fase, previo = false) {
     const inicioUtc = new Date().toISOString();
     let correcto = false;
     try {
@@ -76,7 +77,7 @@ async function comprobarSegundo(tenant, fase) {
     } catch {
         // Los errores del cliente pueden contener datos de conexión.
     }
-    registrar('lectura_segundo_tenant', { inicioUtc, tenant: tenant.slug, fase, estado: correcto ? 'ok' : 'error' });
+    if (!previo) registrar('lectura_segundo_tenant', { inicioUtc, tenant: tenant.slug, fase, estado: correcto ? 'ok' : 'error' });
     return correcto;
 }
 
@@ -422,8 +423,18 @@ const uso = `Uso: node scripts/restore-postgres.js <clave> <VersionId> ${[...val
 function identificarCopia(key, versionId, esquema, sonda) {
     const slug = typeof key === 'string' && key.split('/')[0];
     const prefijo = `${slug}/caja-backup-${slug}-`;
-    if (sonda === undefined) sonda = sondasHistoricas.get(slug);
-    if (!sonda || (sonda !== sondasHistoricas.get(slug) && sonda !== sondasActuales.get(slug)) ||
+    const piloto = process.env.RESTORE_PILOT_SLUG;
+    if (piloto !== undefined) {
+        validarPiloto(piloto);
+        if (esquema !== 'v30' || !((slug === 'cafeteria' && sonda === piloto) ||
+            (slug === piloto && sonda === 'cafeteria'))) throw new ErrorRestauracion(uso);
+    } else {
+        if (sonda === undefined) sonda = sondasHistoricas.get(slug);
+        if (!sonda || (sonda !== sondasHistoricas.get(slug) && sonda !== sondasActuales.get(slug))) {
+            throw new ErrorRestauracion(uso);
+        }
+    }
+    if (typeof key !== 'string' ||
         !key.startsWith(prefijo) || !/^(?:s1-)?\d{8}T\d{9}Z-[a-f0-9-]{36}\.dump$/.test(key.slice(prefijo.length)) ||
         !validadores.has(esquema) || typeof versionId !== 'string' ||
         !/^[a-zA-Z0-9_./+=~-]{1,1024}$/.test(versionId) || versionId === 'null') {
@@ -455,6 +466,13 @@ async function ensayarCopia({ key, versionId, esquema, sonda: solicitada, confir
     if (!origen || !segundo || origen.tenant_id === segundo.tenant_id || origen.database_name === segundo.database_name) {
         throw new ErrorRestauracion('El registro debe identificar dos bases operativas activas y distintas.');
     }
+    if (process.env.RESTORE_PILOT_SLUG !== undefined) {
+        if (!origen.base_oid || !segundo.base_oid || origen.base_oid === segundo.base_oid ||
+            [origen, segundo].some(t => t.schema_version !== 30) ||
+            !await comprobarSegundo(origen, 'origen', true) || !await comprobarSegundo(segundo, 'sonda', true)) {
+            throw new ErrorRestauracion('El piloto requiere dos bases v30 con identidad y estación activa verificadas.');
+        }
+    }
     const leerSegundo = (fase) => comprobarSegundo(segundo, fase);
     return ensayarTemporal({ slug, key, versionId, esquema, origen, segundo, leerSegundo }, cotejar);
 }
@@ -471,7 +489,8 @@ async function ensayarControl(key, versionId, confirmado) {
 async function ensayarTemporal({ slug, key, versionId, esquema, origen, segundo, leerSegundo }, cotejar) {
     const control = obtenerPool(process.env.CONTROL_DATABASE_URL);
     const admin = obtenerPool(process.env.RESTORE_DATABASE_URL);
-    const nombre = `restore_${slug.replace(/-/g, '_')}_${randomUUID().replace(/-/g, '')}`;
+    // PostgreSQL limita el identificador a 63 bytes. Conservar el UUID completo.
+    const nombre = `restore_${slug.slice(0, 22).replace(/-/g, '_')}_${randomUUID().replace(/-/g, '')}`;
     const identificador = `"${nombre}"`;
     const temporal = await mkdtemp(join(tmpdir(), 'programa-cajas-restore-'));
     const archivo = join(temporal, `${slug}.dump`);

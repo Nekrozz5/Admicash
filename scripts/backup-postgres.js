@@ -1,11 +1,13 @@
 const { spawn } = require('node:child_process');
 const { createHash, randomUUID } = require('node:crypto');
 const { createReadStream } = require('node:fs');
-const { chmod, mkdir, mkdtemp, readdir, rename, rm, stat, unlink, writeFile } = require('node:fs/promises');
-const { basename, resolve, join } = require('node:path');
+const { chmod, mkdir, mkdtemp, readdir, realpath, rename, rm, stat, unlink, writeFile } = require('node:fs/promises');
+const { basename, isAbsolute, resolve, join, sep } = require('node:path');
 const { PutObjectCommand, S3Client } = require('@aws-sdk/client-s3');
 const { Client } = require('pg');
 const { copiarAlCorte } = require('./recovery-snapshot');
+const { crearSeguimiento } = require('./lib/actividad-respaldo');
+const { iniciarVigilancia } = require('./lib/vigilar-actividad');
 const { obtenerPool, cerrarPoolsPostgres } = require('../database/postgres');
 const {
     listarTenantsParaMantenimiento, obtenerPoolTenant, obtenerTenantPorSlug, validarSlug
@@ -87,7 +89,7 @@ async function podarRespaldos(directorio, prefijo, maximo) {
     for (const archivo of ordenados.slice(maximo)) await unlink(join(directorio, archivo));
 }
 
-async function subirRespaldoS3({ cliente, bucket, slug, archivo, metadata }) {
+async function subirRespaldoS3({ cliente, bucket, slug, archivo, metadata, antesDeEnviar }) {
     const control = slug === 'control_plane' && metadata?.version === 'control';
     const prefijo = control ? slug : validarSlug(slug);
     const nombre = basename(archivo);
@@ -97,13 +99,16 @@ async function subirRespaldoS3({ cliente, bucket, slug, archivo, metadata }) {
     let cuerpo;
     let respuesta;
     let checksum;
+    let enviada = false;
     try {
         const { size } = await stat(archivo);
         if (size > 5 * 1024 ** 3) throw new ErrorBackup('El dump supera el límite de 5 GiB de una subida individual a S3.');
         const hash = createHash('sha256');
         for await (const bloque of createReadStream(archivo)) hash.update(bloque);
         checksum = hash.digest('base64');
+        if (antesDeEnviar) await antesDeEnviar(checksum);
         cuerpo = createReadStream(archivo);
+        enviada = true;
         respuesta = await cliente.send(new PutObjectCommand({
             Bucket: bucket,
             Key: key,
@@ -116,15 +121,15 @@ async function subirRespaldoS3({ cliente, bucket, slug, archivo, metadata }) {
         }));
     } catch (error) {
         if (error instanceof ErrorBackup) throw error;
-        throw new ErrorBackup('No se pudo subir el respaldo PostgreSQL a S3.');
+        throw Object.assign(new ErrorBackup('No se pudo subir el respaldo PostgreSQL a S3.'), { incierto: enviada });
     } finally {
         cuerpo?.destroy();
     }
     if (respuesta?.ChecksumSHA256 !== checksum) {
-        throw new ErrorBackup('S3 no confirmó el SHA-256 del respaldo PostgreSQL.');
+        throw Object.assign(new ErrorBackup('S3 no confirmó el SHA-256 del respaldo PostgreSQL.'), { incierto: true });
     }
     if (!respuesta.VersionId || respuesta.VersionId === 'null') {
-        throw new ErrorBackup('S3 no confirmó una versión del respaldo PostgreSQL.');
+        throw Object.assign(new ErrorBackup('S3 no confirmó una versión del respaldo PostgreSQL.'), { incierto: true });
     }
     return { key, versionId: respuesta.VersionId };
 }
@@ -133,9 +138,35 @@ function nuevaEjecucion() {
     return `${new Date().toISOString().replace(/[-:.]/g, '')}-${randomUUID()}`;
 }
 
-async function generarRespaldo(tenant, ejecucion) {
+// No crear el estado si falta su montaje. El directorio de pg_dump puede
+// contener un pgpass y un volcado cuando la tarea se interrumpe de golpe.
+async function directorioEstado() {
+    const ruta = process.env.BACKUP_STATE_DIR;
+    if (!ruta || !isAbsolute(ruta)) throw new ErrorBackup('Se requiere BACKUP_STATE_DIR absoluto.');
+    const estado = resolve(ruta);
+    const datos = await stat(estado);
+    if (!datos.isDirectory() || (datos.mode & 0o777) !== 0o700 || datos.uid !== process.getuid() ||
+        await realpath(estado) !== estado) {
+        throw new ErrorBackup('El directorio de estado debe ser privado y sin enlaces.');
+    }
+    const trabajo = resolve(process.env.BACKUP_DIR || 'backups');
+    if (estado === sep || trabajo === sep || estado === trabajo ||
+        estado.startsWith(trabajo + sep) || trabajo.startsWith(estado + sep)) {
+        throw new ErrorBackup('Separa el estado del directorio de trabajo.');
+    }
+    await mkdir(trabajo, { recursive: true, mode: 0o700 });
+    const base = await stat(trabajo);
+    if ((base.mode & 0o077) || base.uid !== datos.uid || await realpath(trabajo) !== trabajo ||
+        (base.dev === datos.dev && base.ino === datos.ino)) {
+        throw new ErrorBackup('El directorio de trabajo no puede ser un alias del estado.');
+    }
+    return estado;
+}
+
+async function generarRespaldo(tenant, ejecucion, porActividad = false, automatico = false) {
     const normalizado = validarSlug(tenant.slug);
     const bucket = process.env.BACKUP_S3_BUCKET?.trim();
+    if (porActividad && !bucket) throw new ErrorBackup('La vigilancia requiere BACKUP_S3_BUCKET.');
     const conservarLocal = !bucket || process.env.BACKUP_KEEP_LOCAL === 'true';
     const region = process.env.AWS_REGION?.trim();
     if (bucket && !region) throw new ErrorBackup('AWS_REGION es obligatoria para respaldar en S3.');
@@ -157,7 +188,16 @@ async function generarRespaldo(tenant, ejecucion) {
     }
 
     const directorio = resolve(process.env.BACKUP_DIR || 'backups');
-    await mkdir(directorio, { recursive: true, mode: 0o700 });
+    let actividad;
+    if (porActividad) {
+        const estado = await directorioEstado();
+        // Respetar también los envíos pendientes de la ruta anterior durante la transición.
+        await crearSeguimiento({ tenant, bucket, region, directorio }).exigirConciliado();
+        actividad = crearSeguimiento({ tenant, bucket, region, directorio: estado });
+        await actividad.exigirConciliado();
+    } else {
+        await mkdir(directorio, { recursive: true, mode: 0o700 });
+    }
     const temporal = await mkdtemp(join(directorio, '.pg-dump-'));
     const prefijo = `caja-backup-${normalizado}-`;
     const nombre = `${prefijo}${ejecucion}.dump`;
@@ -187,7 +227,8 @@ async function generarRespaldo(tenant, ejecucion) {
         const { env, database, datosSensibles } = await prepararConexion(dumpUrl, temporal);
         if (database !== base.nombre) throw new ErrorBackup('La base de pg_dump no coincide con el registro del tenant.');
         const generar = snapshot => ejecutarPgDump(archivo, env, datosSensibles, snapshot);
-        const metadata = bucket ? await copiarAlCorte(obtenerPool(dumpUrl), false, generar) : undefined;
+        const metadata = bucket ? await copiarAlCorte(obtenerPool(dumpUrl), false, generar, actividad) : undefined;
+        if (metadata === null) return { omitido: true };
         if (!bucket) await generar();
         if (!(await stat(archivo)).size) throw new ErrorBackup('pg_dump generó un archivo vacío.');
         await chmod(archivo, 0o600);
@@ -195,7 +236,8 @@ async function generarRespaldo(tenant, ejecucion) {
         if (bucket) {
             const cliente = new S3Client({ region });
             try {
-                const version = await subirRespaldoS3({ cliente, bucket, slug: normalizado, archivo, metadata });
+                const antesDeEnviar = automatico && (checksum => actividad.antesDeEnviar(ejecucion, metadata.corte, checksum));
+                const version = await subirRespaldoS3({ cliente, bucket, slug: normalizado, archivo, metadata, antesDeEnviar });
                 objeto = { ...version, esquema: metadata.version, corte: metadata.corte };
             } finally {
                 cliente.destroy();
@@ -217,13 +259,27 @@ async function generarRespaldo(tenant, ejecucion) {
     }
 
     const control = obtenerPool(process.env.CONTROL_DATABASE_URL);
-    const { rowCount } = await control.query(`
+    const { rowCount, rows } = await control.query(`
         UPDATE control_tenants
         SET ultimo_backup_exitoso = CURRENT_TIMESTAMP,
             actualizado_en = CURRENT_TIMESTAMP
         WHERE tenant_id = $1 AND slug = $2 AND database_name = $3
-    `, [tenant.tenant_id, normalizado, base.nombre]);
-    if (rowCount !== 1) throw new ErrorBackup('El registro del tenant cambió durante el respaldo.');
+        RETURNING ultimo_backup_exitoso
+    `, [tenant.tenant_id, normalizado, base.nombre]).catch(error => {
+        if (objeto) error.incierto = true;
+        throw error;
+    });
+    if (rowCount !== 1) throw Object.assign(new ErrorBackup('El registro del tenant cambió durante el respaldo.'),
+        { incierto: Boolean(objeto) });
+    if (actividad) {
+        try {
+            await actividad.confirmar(rows[0].ultimo_backup_exitoso, objeto);
+            if (automatico) await actividad.completarEnvio();
+        } catch {
+            if (automatico) throw Object.assign(new ErrorBackup('Falta conciliar la marca local.'), { incierto: true });
+            console.warn('No se pudo conservar la marca de actividad. La siguiente ronda repetirá la copia.');
+        }
+    }
     return { archivo: conservarLocal ? destino : null, objeto };
 }
 
@@ -238,23 +294,56 @@ async function respaldarTenant(slug) {
     return archivo;
 }
 
+async function iniciarRespaldosAutomaticos(opciones = {}) {
+    if (!process.env.BACKUP_S3_BUCKET?.trim() || !process.env.AWS_REGION?.trim()) {
+        throw new ErrorBackup('La vigilancia requiere un destino de respaldo configurado.');
+    }
+    await directorioEstado();
+    return iniciarVigilancia({ ...opciones, ejecutar: async tenant => {
+        const ejecucion = nuevaEjecucion();
+        const { objeto, omitido } = await generarRespaldo(tenant, ejecucion, true, true);
+        console.log(JSON.stringify({ ejecucion, tenant: tenant.slug, estado: omitido ? 'sin_cambios' : 'ok', ...objeto }));
+    } });
+}
+
+async function vigilarHastaSalida() {
+    const vigilancia = await iniciarRespaldosAutomaticos();
+    const detener = () => vigilancia.cerrar();
+    process.once('SIGTERM', detener);
+    process.once('SIGINT', detener);
+    try {
+        if ((await vigilancia.fin).fallo) process.exitCode = 1;
+    } finally {
+        process.off('SIGTERM', detener);
+        process.off('SIGINT', detener);
+    }
+}
+
 async function ejecutarRespaldos(argumento) {
-    const todos = argumento === '--all';
+    if (argumento === '--vigilar-actividad') return vigilarHastaSalida();
+    const porActividad = argumento === '--actividad';
+    if (porActividad) await directorioEstado();
+    const todos = argumento === '--all' || porActividad;
     if (todos && !process.env.BACKUP_S3_BUCKET?.trim()) {
         throw new ErrorBackup('El respaldo de todos los tenants requiere BACKUP_S3_BUCKET.');
     }
     const ejecucion = nuevaEjecucion();
     const tenants = todos
-        ? await listarTenantsParaMantenimiento(argumento)
+        ? await listarTenantsParaMantenimiento('--all')
         : [await buscarTenant(validarSlug(argumento))];
     if (!tenants.length) throw new ErrorBackup('El registro no contiene bases operativas para respaldar.');
 
-    let exitosos = 0;
+    let exitosos = 0, omitidos = 0;
     for (const tenant of tenants) {
         let slug = '(slug inválido)';
         try {
             slug = validarSlug(tenant.slug);
-            const { archivo, objeto } = await generarRespaldo(tenant, ejecucion);
+            const { archivo, objeto, omitido } = await generarRespaldo(tenant, ejecucion, porActividad);
+            if (omitido) {
+                omitidos++;
+                console.log(JSON.stringify({ ejecucion, tenant: slug, estado: 'sin_cambios' }));
+                continue;
+            }
             console.log(JSON.stringify({
                 ejecucion, tenant: slug, estado: 'ok',
                 ...(objeto || { archivo: basename(archivo) })
@@ -270,13 +359,14 @@ async function ejecutarRespaldos(argumento) {
             }));
         }
     }
-    console.log(JSON.stringify({ ejecucion, total: tenants.length, exitosos, fallidos: tenants.length - exitosos }));
-    if (exitosos !== tenants.length) process.exitCode = 1;
+    const fallidos = tenants.length - exitosos - omitidos;
+    console.log(JSON.stringify({ ejecucion, total: tenants.length, exitosos, ...(porActividad && { omitidos }), fallidos }));
+    if (fallidos) process.exitCode = 1;
 }
 
 if (require.main === module) {
     if (process.argv.length !== 3) {
-        console.error('Uso: npm run backup -- <slug|--all>');
+        console.error('Uso: npm run backup -- <slug|--all|--actividad|--vigilar-actividad>');
         process.exitCode = 1;
     } else {
         Promise.resolve().then(() => {
@@ -291,4 +381,5 @@ if (require.main === module) {
     }
 }
 
-module.exports = { prepararConexion, ejecutarPgDump, respaldarTenant, subirRespaldoS3, ejecutarRespaldos };
+module.exports = { prepararConexion, ejecutarPgDump, respaldarTenant, subirRespaldoS3, ejecutarRespaldos,
+    iniciarRespaldosAutomaticos };

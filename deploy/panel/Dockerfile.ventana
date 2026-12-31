@@ -1,0 +1,16 @@
+# Entrada privada sobre la web ya compilada. Construir solo mediante panel imagen-ventana.
+FROM nginx:stable-alpine AS entrada
+FROM programa-cajas:v3.14.0
+WORKDIR /app
+COPY --from=entrada /usr/sbin/nginx /usr/sbin/nginx
+COPY --from=entrada /usr/lib/libpcre2-8.so.0* /usr/lib/
+COPY scripts/rol-panel.js ./scripts/
+COPY deploy/panel/entrada.cjs deploy/panel/origen.conf deploy/panel/persistente.cjs deploy/panel/ventana.cjs ./deploy/panel/
+USER node
+ENV NODE_ENV=production PANEL_HABILITADO=false
+RUN test "$(id -u)" = 1000 && test -s /etc/ssl/certs/rds-global-bundle.pem \
+    && nginx -v && node -e "require('./deploy/panel/ventana.cjs'); require('./deploy/panel/entrada.cjs'); require('./scripts/rol-panel'); require('pg')"
+HEALTHCHECK NONE
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["/usr/local/bin/node","deploy/panel/ventana.cjs"]
+CMD []

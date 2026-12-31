@@ -73,10 +73,14 @@ async function ejecutarMigracionesPlataforma({
     await enTransaccionPostgres(pool, async (client) => {
         await client.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':migraciones-control', 0))");
         const { rows: [destino] } = await client.query(`
-            SELECT current_database() AS base, to_regclass('control_tenants') IS NOT NULL
+            SELECT current_database() AS base, to_regclass('public.plataforma_vigencia_manual') IS NOT NULL AS manual,
+                to_regclass('control_tenants') IS NOT NULL
                 AND to_regclass('schema_migrations') IS NULL AS control
         `);
         if (!destino.control) throw new Error('Se requiere una base de control preparada.');
+        if (destino.manual && (planes === true || suscripciones === true)) {
+            throw new Error('El ensayo manual requiere un control independiente.');
+        }
         if ((cobros === true || altas === true) && (process.env.NODE_ENV === 'production' || !process.env.POSTGRES_TEST_URL
             || !(process.env.NODE_ENV === 'test' || process.env.POS_E2E_BOUND_PORT)
             || !/^pos_f3_[a-f0-9]{20}_\d+$/.test(destino.base))) {
@@ -235,6 +239,62 @@ async function ejecutarMigracionesPlataforma({
         if (altas === true) await instalarAltas(client);
         if (pruebas === true || altas === true) await protegerPruebaAlta(client);
         if (soporte === true) await instalarSoporte(client);
+    });
+}
+
+// Paso explícito sobre identidad ya instalada. No forma parte del arranque,
+// del CLI ordinario ni de la instalación de planes o suscripciones.
+async function migrarVigenciaManual({ revertir = false } = {}) {
+    const efimero = process.env.POS_PANEL_CLUSTER_EFIMERO === '/lab/db';
+    if (process.env.NODE_ENV !== 'test' || (!efimero && !process.env.POSTGRES_TEST_URL)
+        || typeof revertir !== 'boolean') throw new Error('Solo para un control de ensayo.');
+    const destino = new URL(process.env.CONTROL_DATABASE_URL);
+    const socket = destino.searchParams.get('host');
+    const base = destino.pathname.slice(1);
+    if (destino.hostname || !socket?.startsWith('/') || (efimero
+        ? base !== 'control_plane' || socket !== '/lab/socket'
+        : !/^pos_f3_[a-f0-9]{20}_\d+$/.test(base) || socket !== new URL(process.env.POSTGRES_TEST_URL).searchParams.get('host'))) {
+        throw new Error('Se requiere el socket privado del ensayo.');
+    }
+    await enTransaccionPostgres(obtenerPool(destino.href, { max: 2 }), async client => {
+        await client.query('SET LOCAL search_path = pg_catalog');
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended('public:migraciones-control', 0))");
+        const { rows: [r] } = await client.query(`
+            SELECT current_database() = $1 AND inet_server_addr() IS NULL
+                AND current_setting('unix_socket_directories') = $2
+                AND CASE WHEN $3 THEN current_setting('data_directory') = '/lab/db'
+                    ELSE current_setting('listen_addresses') = '' END
+                AND to_regclass('public.schema_migrations') IS NULL
+                AND (SELECT array_agg(version ORDER BY version) FROM public.plataforma_migraciones) = ARRAY[1]
+                AS permitido,
+                to_regclass('public.plataforma_vigencia_manual') IS NOT NULL AS tabla,
+                EXISTS (SELECT FROM pg_index WHERE indrelid = 'public.plataforma_eventos'::regclass
+                    AND indexrelid = to_regclass('public.vigencia_operacion_unica') AND indisunique AND indisvalid) AS indice
+        `, [base, socket, efimero]);
+        if (!r.permitido || r.tabla !== r.indice) throw new Error('Control de ensayo incompatible.');
+        if (revertir) {
+            if (r.tabla) await client.query(`
+                DROP INDEX public.vigencia_operacion_unica;
+                DROP TABLE public.plataforma_vigencia_manual;
+            `);
+        } else if (!r.tabla) await client.query(`
+            CREATE TABLE public.plataforma_vigencia_manual (
+                tenant_id UUID PRIMARY KEY REFERENCES public.control_tenants,
+                revision INTEGER NOT NULL CHECK (revision > 0),
+                operacion_id UUID NOT NULL,
+                tipo TEXT NOT NULL CHECK (tipo IN ('fijar_fecha','renovar','suspender','reactivar')),
+                vence_el DATE CHECK (vence_el BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
+                dia_ancla SMALLINT CHECK (dia_ancla BETWEEN 1 AND 31),
+                suspendida BOOLEAN NOT NULL,
+                CHECK ((vence_el IS NULL) = (dia_ancla IS NULL)),
+                CHECK (CASE tipo WHEN 'suspender' THEN suspendida WHEN 'reactivar' THEN NOT suspendida
+                            ELSE vence_el IS NOT NULL END)
+            );
+            -- El registro interno conserva las claves incluso tras otros cambios.
+            CREATE UNIQUE INDEX vigencia_operacion_unica ON public.plataforma_eventos (correlacion)
+                WHERE operacion IN ('vigencia.fijar_fecha','vigencia.renovar','vigencia.suspender','vigencia.reactivar')
+                  AND resultado = 'aceptado' AND motivo = 'ok';
+        `);
     });
 }
 
@@ -537,4 +597,4 @@ if (require.main === module) {
         });
 }
 
-module.exports = { ejecutarMigracionesControl, ejecutarMigracionesPlataforma };
+module.exports = { ejecutarMigracionesControl, ejecutarMigracionesPlataforma, migrarVigenciaManual };

@@ -160,7 +160,7 @@ El conector establece conexiones salientes en TCP/UDP `7844`. La tarea
 conserva `allowAllOutbound: true` y su entrada TCP `3000` desde el ALB.
 Validar cada dependencia antes de restringir el egreso. Consultar la
 [matriz de egreso](RED_AWS_VPC_SUBREDES_SG.md#egreso-de-la-tarea-ecs) y el
-[procedimiento de activación, rotación y validación](AWS-DEV.md#cuando-haya-dominio).
+[procedimiento de activación, rotación y validación](AWS-DEV.md#dominio-y-túnel).
 
 ## Límites de archivos
 

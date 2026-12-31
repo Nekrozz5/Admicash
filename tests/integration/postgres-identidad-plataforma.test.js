@@ -189,7 +189,8 @@ test('dos negocios con developer local, migraciÃ³n concurrente, MFA, recuperaciÃ
         assert.ok((await uno.llamar('verificarFactor', { codigo: totp(semilla, true) })).ok);
         await control.query("UPDATE plataforma_identidad SET permisos=array_remove(permisos,'negocios.leer') WHERE titular");
         assert.equal((await uno.leer('negocios.leer', () => assert.fail())).status, 403);
-        assert.ok((await uno.leer('auditoria.leer', (_, actor) => actor.id)).ok);
+        assert.equal((await uno.leer('auditoria.leer', () => assert.fail())).status, 403);
+        assert.ok((await uno.leer()).ok);
         const perdido = navegador();
         const alterno = navegador();
         await perdido.iniciar();

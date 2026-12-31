@@ -45,6 +45,27 @@ test('la pareja actual requiere sonda explícita y excluye cruces entre pares', 
     assert.throws(() => validarArgumentos([clave('verificacion-rds'), 'id', 'v29', '--probe', 'tresaromas', '--apply']), /Uso:/);
 });
 
+test('r5 · solo admite v30 y los dos sentidos de la pareja configurada, sin volver al suspendido', t => {
+    const anterior = process.env;
+    process.env = { ...anterior, RESTORE_PILOT_SLUG: 'piloto-1' };
+    t.after(() => { process.env = anterior; });
+    const args = (slug, vecino) => [clave(slug), 'objeto-1', 'v30', '--probe', vecino, '--apply'];
+    for (const [a, b] of [['cafeteria', 'piloto-1'], ['piloto-1', 'cafeteria']]) {
+        const solicitud = args(a, b);
+        assert.equal(validarArgumentos(solicitud).sonda, b);
+        assert.throws(() => validarArgumentos(solicitud.with(2, 'v29')));
+        assert.throws(() => validarArgumentos([clave(a), 'objeto-1', 'v30', '--apply']));
+        for (const otro of ['tresaromas', 'verificacion-rds', 'otro', a]) {
+            assert.throws(() => validarArgumentos(args(a, otro)));
+        }
+    }
+    for (const alias of ['', 'panel', 'demo', 'cafeteria', 'cafeteria-local-20261216', 'tresaromas',
+        'verificacion-rds', 'a/', '-x', 'x-', 'a*', 'X', 'a'.repeat(64)]) {
+        process.env.RESTORE_PILOT_SLUG = alias;
+        assert.throws(() => validarArgumentos(args(alias, 'cafeteria')));
+    }
+});
+
 test('rechaza entradas ajenas, desconocidas o sin confirmación antes de conectar', async () => {
     const valido = [clave('cafeteria'), 'v-1', 'v30', '--apply'];
     const conCorte = valido[0].replace('-2026', '-s1-2026');

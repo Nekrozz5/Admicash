@@ -42,7 +42,9 @@ El `Dockerfile` fija por digest las imágenes de Node.js y Alpine. Mantén la mi
 
 APK instala los paquetes firmados de la rama de Alpine seleccionada, incluido el cliente PostgreSQL 16. Las revisiones pueden variar al reconstruir sin caché. BuildKit verifica el SHA-256 del paquete de certificados de RDS con `ADD --checksum`. La compilación comprueba que el usuario de ejecución pueda cargar Sharp y ejecutar `pg_dump` y `pg_restore`.
 
-Betterleaks reconoce [tres excepciones por huella](../.betterleaksignore) correspondientes al literal ficticio de la prueba de custodia, un texto de ayuda de la pantalla de activación y la contraseña de PostgreSQL de un entorno de pruebas desechable. Las huellas se aplican por valor en todo el repositorio. Nunca reutilices esos valores en servicios reales. La regla de contraseñas sigue activa para los demás valores.
+Betterleaks aplica las [excepciones por huella](../.betterleaksignore) a cada valor en todo el repositorio. Tres corresponden al literal ficticio de la prueba de custodia, un texto de ayuda de la pantalla de activación y la contraseña de PostgreSQL de un entorno de pruebas desechable. Nunca reutilices esos valores en servicios reales.
+
+La cuarta huella identifica el [commit público `80ccde7`](https://github.com/aws/agent-toolkit-for-aws/commit/80ccde7c69517ded213d18deddee7ab2d7afc23d) de `aws/agent-toolkit-for-aws`. La regla `generic-api-key` lo marcó por la palabra `access` en el nombre de la herramienta de la línea anterior en [skills-lock.json](../skills-lock.json#L35-L36). Betterleaks sigue analizando el archivo y cualquier nuevo identificador de commit.
 
 **Grype container image** construye `runner` para `linux/amd64` y exporta la imagen por su ID local a `runner.tar` en el directorio temporal del job. Grype actualiza su base, registra su fecha y analiza ese archivo. **El job falla por hallazgos de severidad alta o crítica, incluso sin parche**, y también ante errores del escáner. Dependency-Check aplica su propio umbral CVSS 7 y actualiza los datos NVD desde el [feed del proyecto](https://github.com/dependency-check/DependencyCheck_Builder).
 

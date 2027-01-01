@@ -4,3 +4,5 @@
 e7d57dc92c97738fdf03b747534db53736906d9b1f319e29e5fd51561dd3b475
 # PostgreSQL efímero de la prueba de integración en .github/workflows/quality.yml:58 (8643634dc).
 bb359b82dd510859be93f095a15d3d3692dd9c55571dd67a2845df45df2a45c7
+# Commit público 80ccde7 de aws/agent-toolkit-for-aws en skills-lock.json:36 (generic-api-key).
+e6088278836a759465c203c19d97c6402e16f132dd249c74b87fe7c7b7166e80

@@ -31,6 +31,37 @@ const TTL_POR_ROL = {
 
 const DURACION_SESION_SEGUNDOS = TTL_POR_ROL.user;
 
+function secretoSesionLocal() {
+    const archivo = path.resolve(process.cwd(), '.env.local');
+    const { O_RDONLY, O_RDWR, O_NOFOLLOW, O_NONBLOCK, O_APPEND, O_CREAT } = fs.constants;
+    const opciones = O_NOFOLLOW | O_NONBLOCK;
+    let fd;
+    try {
+        fd = fs.openSync(archivo, O_RDWR | O_APPEND | O_CREAT | opciones, 0o600);
+    } catch (error) {
+        // Un entorno de solo lectura todavía puede contener un secreto válido.
+        if (!['EACCES', 'EROFS'].includes(error.code)) throw error;
+        fd = fs.openSync(archivo, O_RDONLY | opciones);
+    }
+    try {
+        const estado = fs.fstatSync(fd);
+        if (!estado.isFile() || estado.nlink !== 1) throw new Error('Se requiere un archivo .env.local regular y sin enlaces.');
+        const contenido = fs.readFileSync(fd, 'utf8');
+        for (const linea of contenido.split(/\r?\n/)) {
+            const match = linea.trim().match(/^SESSION_SECRET\s*=\s*(.+)$/);
+            if (!match) continue;
+            const valor = match[1].trim().replace(/^['"]|['"]$/g, '');
+            if (valor.length >= 32) return valor;
+        }
+        const nuevoSecreto = crypto.randomBytes(32).toString('hex');
+        const prefijo = contenido && !contenido.endsWith('\n') ? '\n' : '';
+        fs.appendFileSync(fd, `${prefijo}SESSION_SECRET=${nuevoSecreto}\n`, 'utf8');
+        return nuevoSecreto;
+    } finally {
+        fs.closeSync(fd);
+    }
+}
+
 // Validación perezosa: se ejecuta en el primer uso real (crear/verificar token), nunca al importar
 // el módulo, para no romper `next build` (que también corre con NODE_ENV=production).
 function obtenerSecretoSesion() {
@@ -47,31 +78,10 @@ function obtenerSecretoSesion() {
         return globalThis.__POS_SECRETO_CACHE__;
     }
 
-    const envLocalPath = path.resolve(process.cwd(), '.env.local');
     try {
-        if (fs.existsSync(envLocalPath)) {
-            const contenido = fs.readFileSync(envLocalPath, 'utf8');
-            for (const linea of contenido.split(/\r?\n/)) {
-                const limpia = linea.trim();
-                if (!limpia || limpia.startsWith('#')) continue;
-                const match = limpia.match(/^SESSION_SECRET\s*=\s*(.+)$/);
-                if (match) {
-                    const valor = match[1].trim().replace(/^['"]|['"]$/g, '');
-                    if (valor.length >= 32) {
-                        process.env.SESSION_SECRET = valor;
-                        globalThis.__POS_SECRETO_CACHE__ = new TextEncoder().encode(valor);
-                        return globalThis.__POS_SECRETO_CACHE__;
-                    }
-                }
-            }
-        }
-
-        // Si no existe SESSION_SECRET, generar uno aleatorio seguro y persistirlo en .env.local (ignorado en git)
-        const nuevoSecreto = crypto.randomBytes(32).toString('hex');
-        const prefijo = fs.existsSync(envLocalPath) && !fs.readFileSync(envLocalPath, 'utf8').endsWith('\n') ? '\n' : '';
-        fs.appendFileSync(envLocalPath, `${prefijo}SESSION_SECRET=${nuevoSecreto}\n`, 'utf8');
-        process.env.SESSION_SECRET = nuevoSecreto;
-        globalThis.__POS_SECRETO_CACHE__ = new TextEncoder().encode(nuevoSecreto);
+        const secreto = secretoSesionLocal();
+        process.env.SESSION_SECRET = secreto;
+        globalThis.__POS_SECRETO_CACHE__ = new TextEncoder().encode(secreto);
         return globalThis.__POS_SECRETO_CACHE__;
     } catch (err) {
         // Respaldo en memoria si el sistema de archivos fuera de solo lectura

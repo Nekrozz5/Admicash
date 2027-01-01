@@ -42,7 +42,7 @@ El `Dockerfile` fija por digest las imágenes de Node.js y Alpine. Mantén la mi
 
 APK instala los paquetes firmados de la rama de Alpine seleccionada, incluido el cliente PostgreSQL 16. Las revisiones pueden variar al reconstruir sin caché. BuildKit verifica el SHA-256 del paquete de certificados de RDS con `ADD --checksum`. La compilación comprueba que el usuario de ejecución pueda cargar Sharp y ejecutar `pg_dump` y `pg_restore`.
 
-Betterleaks lee [la excepción por huella](../.betterleaksignore) para el literal ficticio de la prueba de custodia. La regla de contraseñas sigue activa para cualquier otro valor, incluido el resto del archivo.
+Betterleaks reconoce [tres excepciones por huella](../.betterleaksignore) correspondientes al literal ficticio de la prueba de custodia, un texto de ayuda de la pantalla de activación y la contraseña de PostgreSQL de un entorno de pruebas desechable. Las huellas se aplican por valor en todo el repositorio. Nunca reutilices esos valores en servicios reales. La regla de contraseñas sigue activa para los demás valores.
 
 **Grype container image** construye `runner` para `linux/amd64` y exporta la imagen por su ID local a `runner.tar` en el directorio temporal del job. Grype actualiza su base, registra su fecha y analiza ese archivo. **El job falla por hallazgos de severidad alta o crítica, incluso sin parche**, y también ante errores del escáner. Dependency-Check aplica su propio umbral CVSS 7 y actualiza los datos NVD desde el [feed del proyecto](https://github.com/dependency-check/DependencyCheck_Builder).
 

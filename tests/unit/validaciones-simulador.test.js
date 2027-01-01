@@ -1,6 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { centavos, comprobarImportes, crearRegistro } = require('../helpers/validaciones-simulador');
+const { centavos, comprobarImportes, crearRegistro, diagnosticoMarkdown } = require('../helpers/validaciones-simulador');
+
+test('el diagnóstico permanece en una sola celda y conserva barras, separadores y saltos', () => {
+    assert.equal(diagnosticoMarkdown('a\\|b|c\r\n<dato>&\rd\ne\\'),
+        'a&#92;&#124;b&#124;c<br>&lt;dato&gt;&amp;<br>d<br>e&#92;');
+});
 
 test('el arqueo falla si una expectativa se desvía un centavo, incluso en diferencias de cierre', () => {
     const arqueo = { efectivo_esperado: '192.00', qr_esperado: 32, diferencia_qr: 0 };

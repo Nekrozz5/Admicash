@@ -39,8 +39,32 @@ function textoEncabezado(nodo) {
     return (nodo.children ?? []).map(textoEncabezado).join('');
 }
 
+function fueraDeAlcance(real) {
+    const relativo = path.relative(process.cwd(), real);
+    return relativo === '..' || relativo.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(relativo) || protegido(relativo.split(path.sep).join('/'));
+}
+
+class DestinoInvalido extends Error {}
+
+function leerTextoLocal(ruta) {
+    const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+    const fd = fs.openSync(ruta, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    try {
+        // En Linux y WSL comprueba el archivo abierto incluso si cambió un directorio padre.
+        const real = process.platform === 'linux'
+            ? fs.readlinkSync(`/proc/self/fd/${fd}`) : fs.realpathSync(ruta);
+        if (real !== path.resolve(ruta) || fueraDeAlcance(real) || !fs.fstatSync(fd).isFile()) {
+            throw new DestinoInvalido('se esperaba un archivo local verificable');
+        }
+        return fs.readFileSync(fd, 'utf8');
+    } finally {
+        fs.closeSync(fd);
+    }
+}
+
 function cargarMarkdown(ruta) {
-    const raiz = markdown.parse(fs.readFileSync(ruta, 'utf8'));
+    const raiz = markdown.parse(leerTextoLocal(ruta));
     const encabezados = new Set();
     const definiciones = new Map();
     const slugger = new GithubSlugger();
@@ -77,19 +101,16 @@ function inspeccionarDestino(origen, url, desdeRaiz, obtenerMarkdown) {
     if (destino === '..' || destino.startsWith('../') || protegido(destino)) {
         return 'destino fuera de los archivos locales verificables';
     }
-    if (!fs.existsSync(destino)) return `destino inexistente (ruta resuelta: ${destino})`;
     const real = fs.realpathSync(destino);
-    const relativo = path.relative(process.cwd(), real);
-    if (relativo === '..' || relativo.startsWith(`..${path.sep}`) || protegido(relativo)) {
-        return 'destino fuera de los archivos locales verificables';
-    }
+    if (fueraDeAlcance(real)) return 'destino fuera de los archivos locales verificables';
 
-    const archivo = fs.statSync(real).isFile();
-    if (desdeRaiz && !archivo) return 'se esperaba un archivo de prueba';
-    if (!ancla) return;
+    if (!ancla) {
+        if (desdeRaiz && !fs.statSync(real).isFile()) return 'se esperaba un archivo de prueba';
+        return;
+    }
     const rango = /^L(\d+)(?:-L?(\d+))?$/.exec(ancla);
-    if (rango && archivo && !/\.(?:csv|xlsx|pdf|zip|gz|png|jpe?g|webp)$/i.test(destino)) {
-        const contenido = fs.readFileSync(real, 'utf8');
+    if (rango && !/\.(?:csv|xlsx|pdf|zip|gz|png|jpe?g|webp)$/i.test(destino)) {
+        const contenido = leerTextoLocal(real);
         const lineas = contenido ? contenido.replace(/\r?\n$/, '').split(/\r?\n/).length : 0;
         const inicio = Number(rango[1]);
         const fin = Number(rango[2] ?? rango[1]);
@@ -98,8 +119,8 @@ function inspeccionarDestino(origen, url, desdeRaiz, obtenerMarkdown) {
         }
         return;
     }
-    if (/\.md$/i.test(destino) && archivo) {
-        if (!obtenerMarkdown(destino).encabezados.has(ancla)) {
+    if (/\.md$/i.test(destino)) {
+        if (!obtenerMarkdown(real).encabezados.has(ancla)) {
             return `encabezado inexistente en ${destino}`;
         }
         return;
@@ -158,8 +179,15 @@ function validarDocumento(archivo, obtenerMarkdown, scripts, registrar) {
     }
 
     function comprobarEnlace(url, linea, desdeRaiz = false) {
-        const problema = inspeccionarDestino(archivo, url, desdeRaiz, obtenerMarkdown);
-        if (problema) registrar(archivo, linea, problema, url);
+        try {
+            const problema = inspeccionarDestino(archivo, url, desdeRaiz, obtenerMarkdown);
+            if (problema) registrar(archivo, linea, problema, url);
+        } catch (error) {
+            if (error instanceof DestinoInvalido) registrar(archivo, linea, error.message, url);
+            else if (['ENOENT', 'ENOTDIR', 'ELOOP', 'EACCES'].includes(error.code)) {
+                registrar(archivo, linea, 'destino inexistente o inaccesible', url);
+            } else throw error;
+        }
     }
 
     function recorrer(padre, historico) {
@@ -224,7 +252,8 @@ function main() {
     const plantilla = '.github/pull_request_template.md';
     if (fs.existsSync(plantilla) && fs.lstatSync(plantilla).isFile()) archivos.push(plantilla);
     const cache = new Map();
-    const obtenerMarkdown = (archivo) => {
+    const obtenerMarkdown = (ruta) => {
+        const archivo = path.resolve(ruta);
         if (!cache.has(archivo)) cache.set(archivo, cargarMarkdown(archivo));
         return cache.get(archivo);
     };

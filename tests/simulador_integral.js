@@ -39,7 +39,7 @@ const { allQuery: allSql, getQuery: getSql, enTransaccion, runQuery,
     ejecutarConContextoTenant } = require('../server/repositories/db');
 const { conBasesPostgres, contextoOperativo } = require('./postgres-fixture');
 const q = require('../server/queries');
-const { centavos, comprobarImportes, crearRegistro, leerHojas, validarExcelGeneral } = require('./helpers/validaciones-simulador');
+const { centavos, comprobarImportes, crearRegistro, diagnosticoMarkdown, leerHojas, validarExcelGeneral } = require('./helpers/validaciones-simulador');
 
 const registro = crearRegistro([
     'usuario-dev', 'usuario-admin', 'usuario-cajero', 'login-invalido', 'login-valido',
@@ -768,7 +768,7 @@ function informar(base) {
     md += '| # | ID | Categoría | Escenario | Estado | Duración | Diagnóstico |\n';
     md += '|---|---|---|---|---|---|---|\n';
     for (const e of bitacora) {
-        const detalle = e.diagnostico.replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
+        const detalle = diagnosticoMarkdown(e.diagnostico);
         md += `| ${e.paso} | ${e.id} | ${e.categoria} | ${e.nombre} | ${e.estado} | ${e.duracionMs} ms | ${detalle} |\n`;
     }
     const archivo = path.join(__dirname, 'reporte_simulacion');

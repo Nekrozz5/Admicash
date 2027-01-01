@@ -45,7 +45,7 @@ function resolver(origen, pedido, archivos, opciones) {
         if (exacto || comodin) {
             const reemplazo = exacto ? '' : ruta.slice(comodin.prefijo.length, ruta.length - comodin.sufijo.length);
             candidatos = opciones.paths[exacto ?? comodin.alias].map((valor) =>
-                path.join(opciones.baseUrl ?? '.', valor.replace('*', reemplazo)));
+                path.join(opciones.baseUrl ?? '.', valor.replaceAll('*', () => reemplazo)));
         } else if (opciones.baseUrl) {
             candidatos = [path.join(opciones.baseUrl, ruta)];
         }

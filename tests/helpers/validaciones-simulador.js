@@ -1,5 +1,11 @@
 const assert = require('node:assert/strict');
 
+function diagnosticoMarkdown(texto) {
+    // Una barra invertida del diagnóstico no debe alterar la separación de celdas.
+    return texto.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+        .replaceAll('\\', '&#92;').replaceAll('|', '&#124;').replace(/\r\n?|\n/g, '<br>');
+}
+
 // Solo importes finales. El stock y el CPP conservan su precisión original.
 function centavos(valor, campo = 'importe') {
     assert.ok(typeof valor === 'string' || Number.isFinite(valor), `${campo}: falta un importe finito`);
@@ -177,4 +183,4 @@ function validarExcelGeneral(hojas, esperado) {
     assert.deepEqual(hojas['Pendientes Fiscales'].slice(1), esperado.pendientes, 'Pendientes fiscales');
 }
 
-module.exports = { centavos, comprobarImportes, crearRegistro, leerHojas, validarExcelGeneral };
+module.exports = { centavos, comprobarImportes, crearRegistro, diagnosticoMarkdown, leerHojas, validarExcelGeneral };

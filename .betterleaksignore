@@ -1,2 +1,6 @@
 # Valor sintético «omitido» en tests/unit/custodia-plataforma.test.js:50 (generic-password).
 94200d3abd8d561a88386f7cc1fd19fccfceac6306b1587c2ca6ad7bd42cb819
+# Texto de ayuda sobre requisitos de contraseña en app/activar/page.js:13 (d88f50fbf).
+e7d57dc92c97738fdf03b747534db53736906d9b1f319e29e5fd51561dd3b475
+# PostgreSQL efímero de la prueba de integración en .github/workflows/quality.yml:58 (8643634dc).
+bb359b82dd510859be93f095a15d3d3692dd9c55571dd67a2845df45df2a45c7

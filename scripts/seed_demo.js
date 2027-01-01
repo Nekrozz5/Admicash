@@ -61,17 +61,43 @@ function prepararResolverDemo(urlDemo) {
 
 function guardarResolverDemo(resolver) {
     const archivo = path.resolve(process.cwd(), '.env.local');
-    if (!fs.existsSync(archivo)) return;
+    const { O_RDWR, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+    let fd;
+    try {
+        fd = fs.openSync(archivo, O_RDWR | O_NOFOLLOW | O_NONBLOCK);
+    } catch (error) {
+        if (error.code === 'ENOENT') return;
+        throw error;
+    }
+    try {
+        const estado = fs.fstatSync(fd);
+        if (!estado.isFile() || estado.nlink !== 1) throw new Error('Se requiere un archivo .env.local regular y sin enlaces.');
+        const contenido = fs.readFileSync(fd, 'utf8');
+        const lineaNueva = `TENANT_DATABASE_URLS_JSON=${resolver}`;
+        const variable = /^TENANT_DATABASE_URLS_JSON=[^\r\n]*/m;
+        const salto = contenido.includes('\r\n') ? '\r\n' : '\n';
+        const prefijo = contenido && !contenido.endsWith('\n') ? salto : '';
+        const actualizado = variable.test(contenido)
+            ? contenido.replace(variable, () => lineaNueva)
+            : `${contenido}${prefijo}${lineaNueva}${salto}`;
+        if (actualizado === contenido) return;
 
-    const contenido = fs.readFileSync(archivo, 'utf8');
-    const lineas = contenido.split(/\r?\n/);
-    const indice = lineas.findIndex((linea) => linea.startsWith('TENANT_DATABASE_URLS_JSON='));
-    const lineaNueva = `TENANT_DATABASE_URLS_JSON=${resolver}`;
-
-    if (indice >= 0) lineas[indice] = lineaNueva;
-    else lineas.push(lineaNueva);
-
-    fs.writeFileSync(archivo, lineas.join('\n'), 'utf8');
+        // La lectura dejó el cursor al final. Escribir por posición en el mismo archivo abierto.
+        const datos = Buffer.from(actualizado, 'utf8');
+        const actual = fs.fstatSync(fd);
+        if (actual.nlink !== 1 || actual.size !== estado.size || actual.mtimeMs !== estado.mtimeMs) {
+            throw new Error('El archivo .env.local cambió durante la configuración. Vuelve a intentarlo.');
+        }
+        let posicion = 0;
+        while (posicion < datos.length) {
+            const escritos = fs.writeSync(fd, datos, posicion, datos.length - posicion, posicion);
+            if (!escritos) throw new Error('No se pudo completar la escritura del resolver demo.');
+            posicion += escritos;
+        }
+        if (datos.length < estado.size) fs.ftruncateSync(fd, datos.length);
+    } finally {
+        fs.closeSync(fd);
+    }
     console.log('Resolver demo guardado en .env.local. Reinicia Next.js para cargarlo.');
 }
 

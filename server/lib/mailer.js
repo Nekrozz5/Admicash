@@ -397,7 +397,7 @@ async function enviarNotificacionCierreCaja(cajaId, { trabajo, comprobarReserva 
         const { generarReporteExcel, generarReporteExcelDesdeDatos } = require('../repositories/reportes.repo');
         const datos = trabajo ? trabajo.datos.cierre : await obtenerDatosCierreParaNotificacion(cajaId);
         if (!datos) {
-            console.warn(`[Mailer] No se encontraron datos para la caja ID ${cajaId}`);
+            console.warn('[Mailer] No se encontraron datos para el cierre de caja.');
             return { enviado: false, motivo: 'caja_no_encontrada' };
         }
 
@@ -442,13 +442,13 @@ async function enviarNotificacionCierreCaja(cajaId, { trabajo, comprobarReserva 
         });
 
         if (trabajo && info.rejected?.length) {
-            console.warn(`[Mailer] Aceptación SMTP parcial para ${trabajo.message_id}. Destinatarios rechazados: ${info.rejected.length}`);
+            console.warn('[Mailer] Aceptación SMTP parcial. Destinatarios rechazados', info.rejected.length);
             return { enviado: false, motivo: 'destinatarios_rechazados', rechazados: info.rejected };
         }
-        console.log(`[Mailer] Correo de cierre de turno #${cajaId} enviado a [${enmascararEmail(destino)}]. ID: ${info.messageId}`);
+        console.log('[Mailer] Correo de cierre de turno enviado.');
         return { enviado: true, messageId: info.messageId, info };
     } catch (err) {
-        console.error(`[Mailer] Error al enviar correo de cierre para caja #${cajaId}:`, err.message);
+        console.error('[Mailer] Error al enviar correo de cierre de turno.');
         return { enviado: false, error: err.message };
     }
 }
@@ -551,10 +551,10 @@ async function enviarCodigoVerificacionEmail({ email, codigo, nombreNegocio }) {
             html
         });
 
-        console.log(`[Mailer] Código de verificación enviado a [${enmascararEmail(emailDestino)}]. ID: ${info.messageId}`);
+        console.log('[Mailer] Código de verificación enviado.');
         return { enviado: true, messageId: info.messageId, info };
     } catch (err) {
-        console.error('[Mailer] Error al enviar código de verificación:', err.message);
+        console.error('[Mailer] Error al enviar código de verificación.');
         return { enviado: false, error: err.message };
     }
 }
@@ -596,10 +596,10 @@ async function enviarEmailPrueba(destinatarioAlternativo = null) {
             `
         });
 
-        console.log(`[Mailer] Correo de prueba enviado con éxito a [${enmascararEmail(destino)}]. ID: ${info.messageId}`);
+        console.log('[Mailer] Correo de prueba enviado.');
         return { enviado: true, messageId: info.messageId, destino: enmascararEmail(destino), info };
     } catch (err) {
-        console.error('[Mailer] Error en prueba de correo:', err.message);
+        console.error('[Mailer] Error en prueba de correo.');
         return { enviado: false, error: err.message };
     }
 }

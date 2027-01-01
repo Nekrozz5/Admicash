@@ -1,11 +1,11 @@
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 
-function revisar(t, archivos) {
+function revisar(t, archivos, enlaces = {}) {
     const root = mkdtempSync(path.join(tmpdir(), 'cajas-docs-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     for (const [nombre, contenido] of Object.entries({
@@ -15,6 +15,9 @@ function revisar(t, archivos) {
         const archivo = path.join(root, nombre);
         mkdirSync(path.dirname(archivo), { recursive: true });
         writeFileSync(archivo, contenido);
+    }
+    for (const [nombre, destino] of Object.entries(enlaces)) {
+        symlinkSync(destino, path.join(root, nombre));
     }
     return spawnSync(process.execPath, [path.resolve(__dirname, '../../scripts/check-docs.js')], {
         cwd: root, encoding: 'utf8'
@@ -35,6 +38,19 @@ test('documentación acepta referencias GFM, encabezados Unicode repetidos y lí
         'tests/unit/pos.test.js': '// una\n// dos\n'
     });
     assert.equal(resultado.status, 0, resultado.stderr);
+});
+
+test('documentación verifica el destino real de cada enlace antes de leer líneas o encabezados', (t) => {
+    const resultado = revisar(t, {
+        'README.md': '[válido](alias.md#local) [privado](oculto.md#L1) [carpeta](docs#L1) [roto](roto.md#L1)',
+        'docs/local.md': '# Local\n',
+        'backups/privado.md': '# Privado\n'
+    }, { 'alias.md': 'docs/local.md', 'oculto.md': 'backups/privado.md', 'roto.md': 'ausente.md' });
+    assert.equal(resultado.status, 1);
+    assert.match(resultado.stderr, /fuera de los archivos locales verificables.*oculto\.md/);
+    assert.match(resultado.stderr, /se esperaba un archivo local verificable.*docs#L1/);
+    assert.match(resultado.stderr, /destino inexistente.*roto\.md/);
+    assert.doesNotMatch(resultado.stderr, /alias\.md/);
 });
 
 test('documentación exige archivos, encabezados, rangos y scripts vigentes', (t) => {

@@ -71,6 +71,18 @@ test('imports detecta cruces de capa, incluso a través de imports dinámicos, a
     ]) assert.ok(resultado.stderr.includes(texto), resultado.stderr);
 });
 
+test('imports resuelve todos los comodines sin interpretar los caracteres del nombre', (t) => {
+    const { revisar, escribir } = repositorio(t, {});
+    escribir({
+        'jsconfig.json': JSON.stringify({ compilerOptions: { paths: { '~/*': ['./lib/*/*'] } } }),
+        'app/panel.js': "'use client';\nimport '~/$&';",
+        'lib/$&/$&.js': "export * from '../../server/queries';"
+    });
+    const resultado = revisar();
+    assert.equal(resultado.status, 1, resultado.stderr);
+    assert.ok(resultado.stderr.includes('app/panel.js → lib/$&/$&.js → server/queries.js'), resultado.stderr);
+});
+
 test('imports informa la deuda previa y detecta nuevas vías hacia la misma dependencia', (t) => {
     const { revisar, escribir, commit } = repositorio(t, {
         'app/panel.js': "'use client';\nimport '~/lib/intermedio';",

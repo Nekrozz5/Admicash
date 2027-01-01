@@ -14,7 +14,10 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-012233?style=flat&logo=postgresql&logoColor=83c8ff)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-012233?style=flat&logo=tailwindcss&logoColor=36d4ed)
 
-[Ver una venta](#una-venta-en-la-demo) · [Probar la demo local](#inicio-rápido-para-desarrollo-local) · [Arquitectura](#arquitectura) · [Documentación](docs/README.md) · [Guía de desarrollo](GUIA_DESARROLLO.md)
+[![Calidad en main](https://github.com/Nekrozz5/Admicash/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/Nekrozz5/Admicash/actions/workflows/quality.yml?query=branch%3Amain)
+[![Análisis de seguridad en main](https://github.com/Nekrozz5/Admicash/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Nekrozz5/Admicash/actions/workflows/security.yml?query=branch%3Amain)
+
+[Ver una venta](#una-venta-en-la-demo) · [Probar la demo local](#inicio-rápido-para-desarrollo-local) · [Arquitectura](#arquitectura) · [Documentación](docs/README.md) · [Guía de desarrollo](GUIA_DESARROLLO.md) · [Seguridad](SECURITY.md)
 
 </div>
 

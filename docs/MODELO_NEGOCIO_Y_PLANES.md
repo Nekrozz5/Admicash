@@ -2,9 +2,9 @@
 
 ## Visión del producto
 
-Programa Cajas es una plataforma web cloud para administrar cajas, ventas e
-inventario de pequeños y medianos negocios, especialmente cafeterías,
-restaurantes y comercios con operaciones de punto de venta.
+Admicash es una aplicación web para administrar cajas, ventas e inventario
+de cafeterías, restaurantes y comercios. El repositorio conserva el nombre
+técnico `programa-cajas`.
 
 AWS es el entorno final de producción de todos los planes. El instalador
 local y el túnel histórico que se instalaba en la computadora del cliente
@@ -36,10 +36,16 @@ No representan un dominio comprado ni deben configurarse como si fueran reales.
 
 ## Negocio piloto
 
-`cafeteria` es el negocio piloto. Permite ensayar desde la compra de
-insumos hasta la venta, el arqueo y los reportes. Las capacidades e invariantes
-vigentes se describen en [Reglas de negocio del POS](REGLAS_NEGOCIO.md), y las
-funciones con acceso reservado en [Funciones ocultas y reservadas](FUNCIONES_OCULTAS_Y_RESERVADAS.md).
+El ejemplo `cafeteria` permite ensayar desde la compra de insumos hasta la
+venta, el arqueo y los reportes. Para una primera instalación usa la
+[demo local](COLABORACION.md#primera-instalación-paso-a-paso).
+
+El [piloto del titular](REGLAS_NEGOCIO.md#mensualidad-manual-del-piloto-en-laboratorio)
+permite fijar una fecha, renovar un mes, suspender nuevas aperturas y
+reactivar un negocio. La renovación no registra un pago. Las altas, la
+asignación de planes y las pruebas gratuitas pertenecen al [laboratorio
+de plataforma](ALTAS_PLATAFORMA.md). Consulta las [funciones reservadas](FUNCIONES_OCULTAS_Y_RESERVADAS.md)
+antes de presentar una capacidad como disponible.
 
 ## Planes comerciales propuestos
 
@@ -67,7 +73,7 @@ Para negocios pequeños con operación sencilla:
 - Usuarios y roles básicos.
 - Una o pocas cajas.
 - Ventas y turnos.
-- Productos directos.
+- Productos de reventa con un insumo por unidad.
 - Inventario básico.
 - Compras y ajustes.
 - Reportes básicos.

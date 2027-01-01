@@ -196,10 +196,10 @@ ensure_image() {
 
 # La imagen de mantenimiento tiene su propia versión. Conservar la web y la entrada desplegadas.
 verificar_separacion_recovery() {
-  local repo=$1 demo estado revision coincidencias prefijo
+  local repo=$1 entrada=$2 demo estado revision coincidencias prefijo
   [[ $desired == 1 && $running == 1 ]] || die "La web debe estar operativa antes de comparar."
   coincidencias=$(aws ecs describe-task-definition --task-definition "$task_definition" \
-    --query "taskDefinition.[length(containerDefinitions),length(containerDefinitions[?name=='Entrada' && image=='$repo:$CANDIDATA_ENTRADA'])]" \
+    --query "taskDefinition.[length(containerDefinitions),length(containerDefinitions[?name=='Entrada' && image=='$repo:$entrada'])]" \
     --output text) || die "No se pudo verificar la entrada."
   [[ $coincidencias == $'3\t1' ]] || die "La entrada no corresponde a la web."
   prefijo=$(stack_query "$ECS_STACK" "Stacks[0].Parameters[?ParameterKey=='TenantSecretPrefix'].ParameterValue | [0]")
@@ -251,10 +251,11 @@ recovery() {
     --output text) \
     || die "No se pudo identificar la imagen web."
   read -r web tunnels <<< "$details"
-  if [[ $web == "$repo:$CANDIDATA_WEB" ]]; then
+  if [[ $web == "$repo:$CANDIDATA_WEB" || $web == "$repo:v3.14.0" ]]; then
     [[ -n $seleccion ]] || die "Indica RECOVERY_IMAGE_TAG para la web con entrada separada."
-    verificar_separacion_recovery "$repo"
     ENTRADA_TAG=$CANDIDATA_ENTRADA
+    if [[ $web == "$repo:v3.14.0" ]]; then ENTRADA_TAG=build-demo-entrada-3-14-0; fi
+    verificar_separacion_recovery "$repo" "$ENTRADA_TAG"
   elif [[ $web != "$repo:v3.13.3" || $RECOVERY_IMAGE_TAG != restore-3.13.3-r2 ]]; then
     die "Pareja de web y mantenimiento sin verificar."
   fi
@@ -384,6 +385,8 @@ up() {
   if [[ $# == 2 ]]; then version=$2; fi
   [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "La versión debe tener el formato X.Y.Z."
   tag="v$version"
+  # La ruta genérica usaría la entrada de la separación inicial.
+  [[ $tag != v3.14.0 ]] || die 'Para v3.14.0 usa la revisión de fuentes y el comprobante de su propia pareja.'
 
   aws sts get-caller-identity >/dev/null || die "No se pudieron verificar las credenciales de AWS."
   docker info >/dev/null 2>&1 || die "Docker no responde en WSL."
@@ -743,8 +746,8 @@ provision_base() {
 }
 
 help() {
+  printf 'candidate test            Valida las imágenes de marca en Git y prueba la web %s y su entrada local sin publicar.\n' "$CANDIDATA_WEB"
   cat <<'EOF'
-candidate test            Construye y comprueba la web y la entrada locales sin publicar.
 candidate diff            Compara la candidata publicada con la pila ECS sin desplegar.
 panel plan-pos            Muestra el plan del rol de cajas sin conectarse a PostgreSQL.
 panel test                Empaqueta y prueba la sonda aislada sin publicar ni activar el panel.

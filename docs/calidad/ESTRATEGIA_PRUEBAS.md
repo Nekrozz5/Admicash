@@ -16,11 +16,20 @@ Usa la [matriz](MATRIZ_COBERTURA.md) para elegir las reglas afectadas y
 El descubrimiento efectivo parte de `tests/unit`, `tests/integration` y
 `tests/e2e`, según el [runner unitario](../../scripts/test-runner.js),
 el [runner PostgreSQL](../../scripts/test-postgres.js) y
-[Playwright](../../playwright.config.js). La revisión 3.13.3 con conexión
-obligatoria contiene **51** archivos unitarios, **64** de integración y
-**57** de Chromium. El recorrido de plataforma M58 requiere activación
-separada. La matriz cita los casos que respaldan cada regla. Los archivos
-de preparación y los procesos auxiliares quedan fuera del recuento.
+[Playwright](../../playwright.config.js). Para contar los archivos versionados
+en la revisión que estás evaluando, ejecuta desde la raíz del repositorio
+
+```bash
+git ls-files 'tests/unit/*.test.js' | wc -l
+git ls-files 'tests/integration/*.test.js' | wc -l
+git ls-files 'tests/e2e/*.spec.js' | wc -l
+```
+
+Estos recuentos indican archivos, no resultados de ejecución. Los recorridos
+del titular y M58 tienen condiciones de activación propias. Los archivos
+`*.historico.js` y el laboratorio de continuidad quedan fuera de esos patrones.
+Consulta los [ensayos separados](../PRUEBAS.md#ensayos-separados) y la
+[matriz por regla](MATRIZ_COBERTURA.md).
 
 | Comprobación de soporte | Caso y alcance |
 | --- | --- |

@@ -32,12 +32,14 @@ calendario de vencimiento conservan el formato textual `YYYY-MM-DD`.
 1. Configurar `CONTROL_DATABASE_URL` en el entorno y ejecutar `npm run migrate:control`.
 2. Crear la base PostgreSQL operativa vacía, registrar el tenant activo en
    `control_tenants` y asociar su UUID o slug a su conexión mediante el
-   resolver de tenants. El resolver actual usa `TENANT_DATABASE_URLS_JSON`.
+   [registro de negocios](../server/tenancy/tenant-registry.js). En desarrollo
+   se usa `TENANT_DATABASE_URLS_JSON`. El servidor también admite una referencia
+   de conexión en `database_secret_ref` con el proveedor configurado.
 3. Ejecutar `npm run provision:tenant -- <slug>` con las conexiones exportadas.
-   En instalaciones nuevas, dejar `DEVELOPER_PASSWORD` sin definir y guardar
-   la credencial que muestra el comando al crear la cuenta técnica. La
-   [variable heredada](DEUDA_TECNICA.md#variable-developer_password-heredada)
-   sigue admitida para instalaciones existentes.
+   En instalaciones nuevas, dejar `DEVELOPER_PASSWORD` sin definir. El comando
+   informa la versión del esquema. Consulta la [custodia de la credencial
+   técnica](SEGURIDAD.md#credencial-técnica-del-negocio) y el [procedimiento
+   local con archivo de entorno](COLABORACION.md#crear-cafeteria-manualmente).
 
 El aprovisionador migra la base y asegura la configuración inicial con
 `configurado = 0` y la cuenta técnica `developer`. Repetir el comando conserva

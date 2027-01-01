@@ -1,6 +1,6 @@
-# Guía de colaboración: entorno propio y bases locales
+# Admicash en desarrollo local
 
-Esta guía está dirigida a quien clona el repositorio por primera vez. La aplicación es la misma para todos los negocios, pero PostgreSQL guarda **una base de control** y **una base operativa por negocio**. Tu instalación local y tus sesiones son tuyas; clonar el código no da acceso a las bases, cuentas ni claves del propietario.
+Usa esta guía para [instalar la demo](#primera-instalación-paso-a-paso), [probar un cobro](#6-primera-venta-en-la-demo) o [actualizar bases existentes](#actualizar-tus-bases-locales-cuando-llegue-una-migración). Cada instalación necesita sus propias credenciales. PostgreSQL guarda **una base de control** y **una base operativa por negocio**.
 
 | Nombre del ejemplo | Qué contiene | ¿Quién lo crea? |
 | --- | --- | --- |
@@ -12,17 +12,19 @@ Esta guía está dirigida a quien clona el repositorio por primera vez. La aplic
 
 ### 1. Clonar el código e instalar paquetes
 
-Trabaja desde WSL con Node.js, npm, OpenSSL y PostgreSQL instalados. Usa la versión exacta de Node.js fijada en la primera línea del [Dockerfile](../Dockerfile), actualmente `22.24.0`. Los jobs de compilación y pruebas de [Quality](../.github/workflows/quality.yml) leen esa versión del Dockerfile. Comprueba `node --version` antes de instalar los paquetes.
+Trabaja desde WSL con Node.js, npm, OpenSSL y PostgreSQL instalados. Comprueba con `node --version` que usas la versión de la primera línea del [Dockerfile](../Dockerfile). El flujo [Quality](../.github/workflows/quality.yml) también lee esa versión.
 
-Si todavía no tienes el proyecto:
+Para una instalación nueva en WSL, clona el proyecto en el sistema de archivos de Linux.
 
 ```bash
-git clone https://github.com/Nekrozz5/Proyecto-Programa-de-cajas.git
-cd Proyecto-Programa-de-cajas
+mkdir -p ~/proyectos
+git clone https://github.com/Nekrozz5/Proyecto-Programa-de-cajas.git ~/proyectos/programa-cajas
+cd ~/proyectos/programa-cajas
+pwd
 npm ci
 ```
 
-`npm ci` usa `package-lock.json` para instalar las versiones del proyecto. Los comandos siguientes se ejecutan desde la carpeta que contiene `package.json`. Si ya tienes el repositorio, no vuelvas a clonarlo: entra en su carpeta.
+Si ya tienes el repositorio, entra en su carpeta y ejecuta `npm ci` desde la raíz. Para trabajar con asistentes en este equipo, comprueba la ruta autorizada en el [contexto del proyecto](../.agents/PROJECT_CONTEXT.md#inicio-y-alcance). Las comprobaciones de identidad y destino para operar contenedores o publicar imágenes se detallan en [Operaciones de riesgo](../.agents/PROJECT_CONTEXT.md#operaciones-de-riesgo) y [AWS dev](AWS-DEV.md).
 
 ### 2. Crear solo la base de control
 
@@ -51,6 +53,7 @@ NODE_ENV=development
 PORT=3000
 TENANCY_MODE=AWS_MULTI_TENANT
 TENANT_HOST_SUFFIX=localhost
+PANEL_HABILITADO=false
 CONTROL_DATABASE_URL=postgresql://pos_dev:<CLAVE_POSTGRES>@localhost:5432/control_plane
 TENANT_DATABASE_URLS_JSON={}
 PG_SSL=false
@@ -60,7 +63,11 @@ DEMO_SEED_PASSWORD=<CONTRASENA_PROPIA_CON_LETRAS_Y_NUMEROS>
 DEMO_SEED_PIN=<PIN_PROPIO_DE_4_O_MAS_DIGITOS>
 ```
 
-Ejecuta `openssl rand -hex 32` dos veces. Guarda una salida en `SESSION_SECRET` y la otra en `SMTP_ENCRYPTION_KEY`. Cada salida representa 32 bytes en 64 caracteres hexadecimales. Conserva la clave SMTP mientras tengas datos cifrados con ella. La contraseña demo debe tener al menos 8 caracteres, una letra y un número. El PIN debe contener solo dígitos y tener al menos 4. Codifica los caracteres reservados de las credenciales PostgreSQL al formar la URL, por ejemplo `@` como `%40`. Usa `TENANT_DATABASE_URLS_JSON={}` si todavía careces de negocios configurados. Si ya tienes negocios locales, conserva sus entradas.
+Quita el `#` inicial de `SESSION_SECRET`, `DEMO_SEED_PASSWORD` y `DEMO_SEED_PIN` en la [plantilla](../.env.example) al completar tu copia. El panel central permanece desactivado para la demo local.
+
+- Ejecuta `openssl rand -hex 32` dos veces. Guarda una salida en `SESSION_SECRET` y la otra en `SMTP_ENCRYPTION_KEY`. Conserva la clave SMTP mientras tengas datos cifrados con ella.
+- Elige una contraseña de al menos 8 caracteres con una letra y un número. Usa un PIN de al menos 4 dígitos.
+- Codifica los caracteres reservados de la contraseña PostgreSQL al formar la URL, por ejemplo `@` como `%40`. Si ya tienes otros negocios locales, conserva sus entradas en `TENANT_DATABASE_URLS_JSON`.
 
 | Variable | Para qué sirve | ¿Se comparte? |
 | --- | --- | --- |
@@ -83,7 +90,7 @@ Puedes crear `demo` al instalar por primera vez o añadirlo a una instalación l
 Ejecuta los comandos por separado y espera a que cada uno termine sin error:
 
 ```bash
-node --env-file=.env.local database/migraciones-control.js
+npm run migrate:control
 npm run demo:seed
 npm run dev
 ```
@@ -96,12 +103,20 @@ Si la web ya estaba abierta antes del seed, reiníciala para cargar el mapa de b
 
 ### 5. Primer acceso como propietario y cajero
 
-1. Abre [http://demo.localhost:3000/admin](http://demo.localhost:3000/admin). Entra como `carlos` (propietario) con `DEMO_SEED_PASSWORD`. El fixture también crea a `sofia` (administradora) con esa contraseña.
-2. En **Usuarios y Roles** → **Terminales POS emparejadas**, pulsa **Generar código / QR de emparejamiento**. Copia el código, que tiene una vigencia de 10 minutos.
+1. Abre [Administración](http://demo.localhost:3000/admin). Entra como `carlos` (propietario) con `DEMO_SEED_PASSWORD`. La demo también crea a `sofia` (administradora) con esa contraseña.
+2. En [Usuarios y roles](http://demo.localhost:3000/admin/usuarios) → **Terminales POS emparejadas**, pulsa **Generar código / QR de emparejamiento**. Copia el código, que tiene una vigencia de 10 minutos.
 3. Cierra la sesión administrativa o usa otro perfil de navegador para la caja. En ese navegador abre [http://demo.localhost:3000/caja](http://demo.localhost:3000/caja) y pulsa **Emparejar terminal**. Introduce el código y un nombre para la terminal y pulsa **Activar terminal**.
-4. Cuando aparezca «Terminal emparejada y lista para iniciar sesión», elige `lucia` o `marcos`, introduce `DEMO_SEED_PIN` en **PIN / Contraseña** y pulsa **Ingresar a Caja**. Usa el mismo perfil de navegador y el mismo subdominio para conservar la credencial de la terminal.
+4. Cuando aparezca «Terminal emparejada y lista para iniciar sesión», elige `marcos`, introduce `DEMO_SEED_PIN` en **PIN / Contraseña** y pulsa **Ingresar a Caja**. Conserva el perfil de navegador y el subdominio para reutilizar esa terminal.
 
-**Ejemplo de separación:** Ana usa su `control_plane`, su `negocio_demo`, su `SESSION_SECRET` y su navegador. Luis clona el mismo código, pero crea otras bases y otro secreto en su equipo. Los tickets y sesiones de Ana no aparecen en la instalación de Luis.
+### 6. Primera venta en la demo
+
+La [carga de ejemplo](../scripts/seed_cafeteria.js) deja dos turnos abiertos. `carlos` está en **Caja 1 - Barra Principal** y `marcos` en **Caja 2 - Terraza & Take Away**. Para abrir otro turno con `lucia` hace falta una estación libre.
+
+1. Con `marcos`, busca **Kombucha Frutos Rojos 330ml** en [Punto de venta](http://demo.localhost:3000/caja/pos) y agrega una unidad. En la demo recién creada cuesta Bs 15.
+2. Pulsa **Cobrar**, elige efectivo y escribe `20` en **Recibido**. Comprueba que el cambio sea Bs 5 y confirma el cobro con recibo interno.
+3. Revisa en el [historial del turno](http://demo.localhost:3000/caja/movimientos) que se haya añadido una venta por Bs 15. Desde la sesión de `carlos`, abre [Insumos → Kardex](http://demo.localhost:3000/admin/insumos#kardex-insumos) y comprueba la salida de una unidad del insumo asociado.
+
+La venta queda registrada en tu base local. Si se pierde la respuesta, sigue el [procedimiento de recuperación](VENTAS_OFFLINE.md#uso-y-recuperación).
 
 ## Crear `cafeteria` manualmente
 
@@ -134,22 +149,22 @@ Este recorrido es opcional. Úsalo solo si quieres un segundo negocio local de p
    npm run seed
    ```
 
-   El aprovisionamiento manual muestra la contraseña `developer` generada una sola vez; guárdala en tu gestor. `npm run seed` crea usuarios de prueba usando `CAFETERIA_SEED_PASSWORD` y `CAFETERIA_SEED_PIN`. Si ves «La semilla requiere un tenant piloto vacío y sin configurar», no borres la base ni fuerces el seed: ya hay datos o configuración.
+   El comando de aprovisionamiento informa la versión aplicada y mantiene privada la [credencial técnica](SEGURIDAD.md#credencial-técnica-del-negocio). Para entrar en [cafeteria.localhost:3000](http://cafeteria.localhost:3000) usa las cuentas de prueba que crea `npm run seed` con `CAFETERIA_SEED_PASSWORD` y `CAFETERIA_SEED_PIN`. Si la semilla exige un negocio vacío, conserva los datos y revisa el destino.
 
 ## Actualizar tus bases locales cuando llegue una migración
 
-`git pull` trae código nuevo, pero no ejecuta SQL en tus bases. Por ejemplo: el repositorio incorpora la migración 13, mientras `demo` y `cafeteria` están en la 12. Debes ejecutar el aprovisionamiento una vez para **cada** negocio local existente. Una instalación nueva aplica todas las versiones durante `demo:seed`; esta sección es para instalaciones que ya tienen datos.
+Actualizar el código deja intactas las bases. Comprueba las [migraciones operativas](../database/migraciones-tenant.js) y aplica las pendientes en **cada negocio local**. Este procedimiento presupone bases de desarrollo propias y negocios activos.
 
-1. Detén `npm run dev`. Guarda o confirma tus cambios de código locales y ejecuta `git pull origin main`. Si cambió `package-lock.json`, ejecuta `npm ci`. Lee la documentación de la migración antes de aplicarla: algunas versiones requieren pasos operativos adicionales.
-2. Respalda cada negocio que quieras conservar. `pg_dump` debe estar instalado. Por ejemplo:
+1. Detén el servidor local. Comprueba la rama y los cambios con `git status --short --branch`. Una vez actualizado el código de la rama elegida, ejecuta `npm ci` si cambió `package-lock.json`. Lee las instrucciones de la migración antes de aplicarla.
+2. Respalda cada negocio que quieras conservar. Comprueba que tienes `pg_dump` instalado. Para guardar las copias en `backups/` dentro del proyecto, verifica antes que `BACKUP_S3_BUCKET` y `BACKUP_DIR` estén sin definir. Ejecuta la segunda línea solo si tienes `cafeteria`.
 
    ```bash
    npm run backup -- demo
    npm run backup -- cafeteria
    ```
 
-   Ejecuta la segunda línea solo si tienes `cafeteria`. Comprueba que se generó un archivo nuevo por negocio en `backups/`; esa carpeta no se sube a Git. Si el respaldo falla, detente antes de migrar.
-3. Actualiza el registro central una vez y cada base operativa por separado:
+   Comprueba que se generó un archivo nuevo por negocio en `backups/`. Mantén las copias fuera de Git. Si el respaldo falla, detente antes de migrar.
+3. Actualiza el registro central una vez y cada base operativa por separado. Omite la última línea si no tienes `cafeteria`. Para otro negocio sustituye el nombre final por su `slug`.
 
    ```bash
    node --env-file=.env.local database/migraciones-control.js
@@ -157,7 +172,7 @@ Este recorrido es opcional. Úsalo solo si quieres un segundo negocio local de p
    node --env-file=.env.local database/provisionar-tenant.js cafeteria
    ```
 
-   Omite la última línea si no tienes `cafeteria`. Para otro negocio sustituye el nombre final por su `slug`. `provisionar-tenant.js` aplica solo versiones pendientes en `schema_migrations` y actualiza `control_tenants.schema_version`. Repetir el comando sin versiones nuevas no vuelve a cargar datos y no cambia la contraseña `developer` existente, salvo que se pida explícitamente `--rotar-developer`.
+   `provisionar-tenant.js` aplica solo versiones pendientes en `schema_migrations` y actualiza `control_tenants.schema_version`. Repetir el comando sin versiones nuevas no vuelve a cargar datos y no cambia la contraseña `developer` existente, salvo que se pida explícitamente `--rotar-developer`.
 4. Verifica las versiones y vuelve a iniciar la web. La consulta de control muestra la versión de cada negocio; la consulta operativa muestra la última migración realmente aplicada:
 
    ```bash
@@ -167,7 +182,7 @@ Este recorrido es opcional. Úsalo solo si quieres un segundo negocio local de p
 
    Para `cafeteria`, cambia `negocio_demo` por `negocio_001`. Las dos versiones del mismo negocio deben coincidir. Después ejecuta `npm run dev` y abre sus subdominios. **No ejecutes `npm run seed` ni `npm run demo:seed` para actualizar una base que ya tiene datos.** Si la migración falla, conserva el respaldo y comparte solo el error sin secretos; no borres ni recrees la base por intuición.
 
-   Ejemplo: si `control_tenants.schema_version` de `demo` muestra `13`, `MAX(version)` en `negocio_demo` también debe mostrar `13`. Si tienes `cafeteria`, revisa su fila y su base por separado. Esto confirma la versión registrada; después comprueba los flujos de la aplicación afectados por la migración.
+   Comprueba también que ambas versiones coinciden con la última del código y que el historial de `schema_migrations` está completo. Después revisa los flujos afectados.
 
 ## Problemas frecuentes
 

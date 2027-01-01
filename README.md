@@ -1,61 +1,52 @@
-# Programa Cajas
+# Admicash
 
-Punto de venta web para cafeterías, restaurantes y comercios. Permite cobrar en
-efectivo, QR o ambos, operar varias cajas, cerrar turnos con arqueo ciego,
-gestionar inventario y consultar reportes. El navegador es la interfaz del
-cliente. La aplicación usa Next.js y PostgreSQL.
+Punto de venta web para cafeterías, restaurantes y comercios. Desde el navegador puedes tomar un pedido, cobrarlo, descontar los ingredientes de la receta y comprobar el resultado en el cierre de caja.
 
-El personal de caja usa el POS para cobrar y registrar movimientos. Los
-administradores y propietarios gestionan catálogo, compras y reportes desde
-el panel del negocio. [Roles y permisos](docs/REGLAS_NEGOCIO.md#roles-configuración-y-turnos)
+[Probar la demo local](#inicio-rápido-para-desarrollo-local) · [Documentación](docs/README.md) · [Arquitectura](docs/ESQUEMA_FUNCIONAMIENTO.md) · [Guía de desarrollo](GUIA_DESARROLLO.md)
 
-## Estado del proyecto
+## Qué puedes hacer
 
-Cada negocio usa la misma aplicación con una base operativa propia. El estado
-del esquema se comprueba por base. La versión en la nube necesita conexión
-con el servidor. Si se interrumpe el servicio, las operaciones se detienen.
-[Arquitectura](docs/ARQUITECTURA.md) · [Cortes y recuperación](docs/VENTAS_OFFLINE.md)
+| Área | Operaciones |
+| --- | --- |
+| [Caja](docs/REGLAS_NEGOCIO.md#roles-configuración-y-turnos) | Abrir turnos, cobrar en efectivo, QR o pago mixto, imprimir recibos internos y cerrar con arqueo ciego. |
+| [Pedidos](docs/REGLAS_NEGOCIO.md#mesas-por-zona) | Atender mesas, dividir cuentas, dejar ventas en espera y preparar pedidos para recoger en el local. |
+| [Inventario](docs/REGLAS_NEGOCIO.md#inventario-y-catálogo) | Gestionar compras, recetas, combos, códigos de barras, mermas y conteos. Consultar cada movimiento en el Kardex. |
+| [Administración](docs/REGLAS_NEGOCIO.md#rentabilidad-por-hora-producto-y-categoría) | Revisar ventas, costos y márgenes, comparar periodos, administrar usuarios y exportar reportes en Excel y PDF. |
 
-La integración Factura.bo v12 está implementada en el repositorio y cuenta con
-pruebas locales y una simulación documentada. Siguen pendientes la validación
-conectada al SIAT piloto, la aplicación general de v12 y el corte público.
-ECS Fargate y RDS son la plataforma prevista de producción. [Estado fiscal](docs/CONTABILIDAD_D_V12.md) · [Evidencia de AWS dev](docs/EVIDENCIA_RDS_ECS_DEV.md)
-
-## Requisitos locales
-
-- WSL, Node.js en la versión fijada en el Dockerfile, npm y OpenSSL. [Versión de Node.js y preparación](docs/COLABORACION.md#1-clonar-el-código-e-instalar-paquetes)
-- PostgreSQL propio en ejecución y un rol con permiso `CREATEDB` para crear la demo. Los respaldos requieren `pg_dump`. [Base de control local](docs/COLABORACION.md#2-crear-solo-la-base-de-control)
-- Un `.env.local` con conexiones y secretos propios. [Configuración local](docs/COLABORACION.md#3-preparar-envlocal)
+**La caja requiere conexión.** Los pedidos en espera son borradores sin cobrar. Si se interrumpe la respuesta al confirmar un pago, sigue el [procedimiento de recuperación](docs/VENTAS_OFFLINE.md) antes de intentar otro cobro.
 
 ## Inicio rápido para desarrollo local
 
-1. Entra en el repositorio clonado e instala las dependencias con `npm ci`.
-2. Crea la base de control y prepara `.env.local` con la [guía de colaboración](docs/COLABORACION.md#primera-instalación-paso-a-paso).
-3. Sigue la [creación de la demo](docs/COLABORACION.md#4-crear-tablas-y-datos-demo) para migrar la base de control, ejecutar `npm run demo:seed` e iniciar el servidor.
-4. Abre [la demo local](http://demo.localhost:3000) y sigue el [primer acceso](docs/COLABORACION.md#5-primer-acceso-como-propietario-y-cajero) para entrar como propietario y emparejar una terminal POS.
+Necesitas WSL, Node.js en la versión del [Dockerfile](Dockerfile), npm, OpenSSL y PostgreSQL con un rol local que pueda crear bases. La demo usa datos ficticios y credenciales que eliges tú.
 
-Si ya tienes datos locales, respalda y aprovisiona cada base mediante el
-[procedimiento de actualización](docs/COLABORACION.md#actualizar-tus-bases-locales-cuando-llegue-una-migración).
+1. [Instala las dependencias](docs/COLABORACION.md#1-clonar-el-código-e-instalar-paquetes) con `npm ci` y [crea la base de control](docs/COLABORACION.md#2-crear-solo-la-base-de-control).
+2. [Configura `.env.local`](docs/COLABORACION.md#3-preparar-envlocal) a partir de [la plantilla](.env.example). Comprueba que las conexiones sean locales.
+3. Para una **demo nueva**, ejecuta estos comandos desde la raíz. Si alguno falla, consulta los [problemas frecuentes](docs/COLABORACION.md#problemas-frecuentes) antes de continuar.
 
-## Comandos habituales
+   ```bash
+   npm run migrate:control
+   npm run demo:seed
+   npm run dev
+   ```
 
-| Comando | Uso |
+4. Abre [demo.localhost:3000](http://demo.localhost:3000). Entra en Administración como `carlos`, empareja la terminal y usa el turno abierto de `marcos` para [hacer tu primera venta](docs/COLABORACION.md#5-primer-acceso-como-propietario-y-cajero).
+
+Si ya tienes datos, sigue la [actualización de bases existentes](docs/COLABORACION.md#actualizar-tus-bases-locales-cuando-llegue-una-migración). Reserva la carga de datos de ejemplo para una instalación vacía.
+
+## Estado del proyecto
+
+- **Aplicación.** Next.js con App Router, React y PostgreSQL. Cada negocio tiene su propia base operativa. El [registro central](docs/ARQUITECTURA_MULTI_TENANT.md) identifica el negocio por subdominio.
+- **Versiones.** [package.json](package.json) indica la versión del código. El [historial de migraciones](database/migraciones-tenant.js) llega a v30. Comprueba la versión aplicada en cada base por separado.
+- **Facturación.** El recibo interno carece de valor fiscal. La integración con Factura.bo requiere [validación con SIAT piloto](docs/CONTABILIDAD_D_V12.md) antes de habilitar la emisión real.
+- **Panel central.** El [acceso del titular](docs/REGLAS_NEGOCIO.md#panel-central-de-admicash) es independiente del POS y permanece desactivado en la demo local. Las [altas de negocios](docs/ALTAS_PLATAFORMA.md) se ensayan en laboratorio.
+
+## Trabajar en el repositorio
+
+| Tarea | Referencia |
 | --- | --- |
-| `npm ci` | Instala las dependencias fijadas en el lockfile. |
-| `npm run dev` | Inicia el servidor local de desarrollo. |
-| `npm run build` | Compila la aplicación para producción. |
-| `npm run start` | Inicia la compilación local en modo producción. |
-| `npm test` | Ejecuta las pruebas unitarias. |
-| `npm run test:all` | Ejecuta unitarias, integración PostgreSQL, simulación y E2E. [Entorno de pruebas](docs/PRUEBAS.md#pruebas-automatizadas) |
-| `npm run backup -- <slug>` | Genera un respaldo del negocio. [Respaldos y restauración](docs/RESPALDOS_S3.md) |
+| Localizar un módulo o revisar sus dependencias | [Mapa del código](GUIA_DESARROLLO.md) · [Límites de imports](CODING_STANDARDS.md) |
+| Verificar cambios | [Pruebas y requisitos](docs/PRUEBAS.md#pruebas-automatizadas) · [Matriz de cobertura](docs/calidad/MATRIZ_COBERTURA.md) |
+| Preparar un cambio para revisión | [Criterios del PR](WORKFLOW_RULES.md) · [Seguridad](docs/SEGURIDAD.md) · [Instrucciones para asistentes](AGENTS.md) |
+| Operar una instalación | [Respaldos y restauración](docs/RESPALDOS_S3.md) · [Entorno de desarrollo en AWS](docs/AWS-DEV.md) |
 
-La lista completa y la implementación de los scripts están en [package.json](package.json).
-
-## Documentación
-
-- Encuentra el procedimiento o la referencia que necesitas en el [índice de documentación](docs/README.md).
-- Localiza los archivos por tipo de cambio en la [guía de desarrollo](GUIA_DESARROLLO.md).
-- Consulta las [reglas de negocio](docs/REGLAS_NEGOCIO.md) antes de cambiar el comportamiento del POS.
-- Revisa la [definición de hecho del PR](WORKFLOW_RULES.md) y los [límites de imports](CODING_STANDARDS.md) antes de integrar.
-- Consulta los controles de [seguridad](docs/SEGURIDAD.md) y los procedimientos de [operación en AWS dev](docs/AWS-DEV.md).
-- Las instrucciones del repositorio para asistentes comienzan en [AGENTS.md](AGENTS.md).
+Los [scripts de npm](package.json) incluyen `npm run docs:check` para la documentación, `npm test` para las unitarias y `npm run test:all` para la secuencia de unitarias, integración, simulación y navegador. Esta última necesita [PostgreSQL de pruebas y Chromium](docs/PRUEBAS.md#integración-simulación-y-e2e).

@@ -1,6 +1,6 @@
 # Seguridad del repositorio
 
-Inventario verificado el 13 de diciembre de 2026: configuración y brechas comprobadas en esta revisión.
+Las fuentes de los controles de integración son [Security scans](../.github/workflows/security.yml), [Security services](../.github/workflows/security-services.yml), [Dependabot](../.github/dependabot.yml) y el [hook local](../.githooks/pre-commit). Los [resultados fechados de los escáneres](ESCANEOS_SEGURIDAD.md) corresponden a sus respectivas revisiones.
 
 | Herramienta o control | Configuración | Cuándo corre | Comando o acción exacta |
 | --- | --- | --- | --- |
@@ -82,7 +82,7 @@ El `Dockerfile` ejecuta la imagen final con `USER node`; `.dockerignore` excluye
 
 `SMTP_ENCRYPTION_KEY` es obligatoria para cifrar y descifrar las contraseñas SMTP. En AWS se guarda en Secrets Manager. Las tareas de reemplazo necesitan la clave con la que se cifraron las contraseñas. Si se pierde, las contraseñas almacenadas quedan ilegibles y deben ingresarse de nuevo. Las variables de respaldo `SMTP_USER` y `SMTP_PASS`, si se usan, también se inyectan como secretos. Al migrar datos de un negocio, comprueba el cifrado de las contraseñas existentes.
 
-`server/lib/sesion.js` verifica la firma `HS256` y la expiración (`exp`) del JWT de la cookie `pos_session` con `HttpOnly`. La firma acredita la integridad y el origen del token. Su contenido sigue siendo legible. Los controles de acceso consultan al usuario activo y su rol vigente. Las contraseñas se verifican por separado con bcrypt (10 rondas). Cajeros usan un PIN numérico de al menos cuatro dígitos. Los perfiles administrativos y técnicos usan contraseñas de al menos ocho caracteres con letra y número. Las credenciales de `developer` se generan por negocio durante el aprovisionamiento y se muestran una sola vez.
+[`server/lib/sesion.js`](../server/lib/sesion.js) verifica la firma `HS256` y la expiración (`exp`) del JWT de la cookie `pos_session` con `HttpOnly`. La firma acredita la integridad y el origen del token. Su contenido sigue siendo legible. Los controles de acceso consultan al usuario activo y su rol vigente. Las contraseñas se verifican por separado con bcrypt (10 rondas). Cajeros usan un PIN numérico de al menos cuatro dígitos. Los perfiles administrativos y técnicos usan contraseñas de al menos ocho caracteres con letra y número.
 
 Al emitir una sesión de `developer`, `propietario` o `admin`, el servidor añade un `sid` al JWT y registra la sesión en `sesiones_admin` de la base operativa. Para aceptar el token deben coincidir tenant, `sid` y usuario, la fila debe tener `expira_en` futura y `revocada_en` nula. La función de servidor `revocarSesionesAdministrativas` marca las sesiones de un usuario o de todo el tenant. El cierre de sesión en `/api/auth` limpia la cookie. Otro proceso puede verificar la sesión con el mismo `SESSION_SECRET` y acceso a las mismas bases. La vigencia es de 15 minutos para `developer`, 30 para `propietario` y `admin`, y 8 horas para `user`, cuyo acceso también exige un dispositivo POS activo.
 
@@ -104,6 +104,18 @@ queda sujeta a las [verificaciones de destino](calidad/PRUEBAS_MANUALES.md#matri
 En producción, la cookie de sesión usa `Secure` cuando la conexión se identifica como HTTPS. El servidor considera `x-forwarded-proto` y, cuando falta, la URL de la petición. Las cookies de los perfiles administrativos y técnicos son de sesión, sin `Max-Age`. El detector de inactividad de la interfaz solicita el cierre de sesión tras 15 minutos.
 
 En producción, `instrumentation.js` comprueba la configuración de arranque mediante `server/lib/secretos.js`. Exige `SESSION_SECRET` de al menos 32 caracteres y valida `DEVELOPER_PASSWORD` si la variable heredada está presente.
+
+### Credencial técnica del negocio
+
+El [aprovisionador](../database/provisionar-tenant.js) genera una credencial de
+`developer` por negocio cuando falta la [variable heredada](DEUDA_TECNICA.md#variable-developer_password-heredada).
+El comando local informa la versión aplicada y **no imprime la contraseña**.
+La demo usa las [cuentas de prueba](COLABORACION.md#5-primer-acceso-como-propietario-y-cajero).
+
+Cuando el proceso de mantenimiento aporta `custodiarDeveloper`, el aprovisionador
+entrega la clave generada a esa función dentro de la transacción. Una repetición
+ordinaria conserva la contraseña existente. La rotación de una clave generada
+requiere un canal de custodia. Consulta la [prueba de aprovisionamiento](../tests/integration/postgres-provisioning.test.js#L156).
 
 ### Sesiones tras una recuperación
 

@@ -9,7 +9,7 @@ scripts abortan sin usarlas mediante `deploy/lib/aws-guard.sh`.
 
 | Qué quiero hacer | Comando |
 | --- | --- |
-| Ensayar localmente la candidata 3.14.0 con el panel cerrado | `bash deploy/aws-dev.sh candidate test` |
+| Ensayar localmente la candidata 3.15.1 con el panel cerrado | `bash deploy/aws-dev.sh candidate test` |
 | Comprobar dos aperturas privadas con el mismo control de laboratorio | `bash deploy/aws-dev.sh panel ventana` |
 | Revisar en local la definición de tarea del panel persistente y sus plazos | `bash deploy/aws-dev.sh panel tarea-ventana` |
 | Empaquetar el panel persistente sin publicar | `bash deploy/aws-dev.sh panel imagen-ventana` |
@@ -227,12 +227,24 @@ POS conservan sus conexiones separadas. No inyectes las claves de custodia
 en las tareas web. La instalación de los permisos no activa la recuperación
 ni el panel. Contrasta los privilegios con el inventario después de restaurar.
 
-## Candidata 3.14.0 con el panel cerrado
+## Candidata 3.15.1 con el panel cerrado
 
-Esta actualización parte de la demo ECS ya separada. Usa la web `v3.14.0`
-y la entrada `build-demo-entrada-3-14-0`. Conserva la demo `build-demo-ecs-split-1`
+La revisión 24 de ECS usa las etiquetas inmutables `v3.14.0` y
+`build-demo-entrada-3-14-0`. Conserva sus imágenes para una posible reversión.
+Para volver a esa pareja usa su revisión de fuentes y su comprobante.
+El script de 3.15.1 rechaza `up --version 3.14.0` para evitar mezclar entradas.
+La candidata incorpora la interfaz de `c3235df` (PR #40) y corrige el empaquetado de sus imágenes de marca.
+
+Esta actualización parte de la demo ECS ya separada. Usa la web `v3.15.1`
+y la entrada `build-demo-entrada-3-15-1`. Conserva la demo `build-demo-ecs-split-1`
 y la revisión de mantenimiento desplegada. La entrada de la separación
 inicial sigue teniendo su propia etiqueta. No repitas `demo split` para actualizarla.
+
+La [selección de fuentes](../deploy/lib/fuentes-web.sh) exige que el logotipo,
+el icono y el símbolo optimizados estén en Git. La huella incluye los tres
+archivos y el script que los selecciona. Si cambia alguno, el comprobante
+anterior deja de ser válido. Puedes [verificar el empaquetado local](PRUEBAS.md#imágenes-en-copias-aisladas-de-la-aplicación)
+antes de iniciar el ensayo con contenedores.
 
 1. Comprueba el destino, Docker Desktop en WSL y la revisión de fuentes.
    Tras autorizar el ensayo ejecuta `bash deploy/aws-dev.sh candidate test`.
@@ -245,12 +257,12 @@ inicial sigue teniendo su propia etiqueta. No repitas `demo split` para actualiz
    de prueba conserven la ruta de salud con la demo ausente. Las comprobaciones
    de caja, acceso del titular y recuperación requieren sus propios entornos.
 3. Al terminar se conservan las dos imágenes locales y el comprobante
-   `scratch/candidata-v3.14.0.txt` con la huella de fuentes y los dos identificadores.
+   `scratch/candidata-v3.15.1.txt` con la huella de fuentes y los dos identificadores.
    Conserva la misma revisión y el mismo motor de Docker para publicar.
    Si cambia la pareja, detente y revisa las diferencias antes de repetir.
 4. **Solo con autorización de publicación y presupuesto para ECR**, usar
-   `bash deploy/push-ecr.sh v3.14.0` y después
-   `bash deploy/push-ecr.sh build-demo-entrada-3-14-0`. Ambos comandos exigen
+   `bash deploy/push-ecr.sh v3.15.1` y después
+   `bash deploy/push-ecr.sh build-demo-entrada-3-15-1`. Ambos comandos exigen
    el comprobante, publican por identificador sin reconstruir y cotejan el
    digest remoto. Si una etiqueta ya existe, compara su digest antes de seguir.
    Nunca reemplaces una etiqueta publicada ni uses una pareja incompleta.
@@ -269,8 +281,8 @@ inicial sigue teniendo su propia etiqueta. No repitas `demo split` para actualiz
 
 El mínimo saludable de la demo se fija en el 50 % que ya tenía la pila.
 Se omite `desiredCount` para respetar el encendido o apagado existente.
-La web conserva su mínimo del 100 %. En el paso desde la revisión 21 solo
-se esperan las imágenes de App y Entrada y `PANEL_HABILITADO=false` en App.
+La web conserva su mínimo del 100 %. Desde la revisión 24 solo se esperan
+cambios en las imágenes de App y Entrada. App debe mantener `PANEL_HABILITADO=false`.
 Si aparecen otros cambios, detenerse y revisar el alcance.
 
 Si falla una caja, el túnel o el cierre del panel, suspender el cambio y
@@ -286,7 +298,7 @@ de las imágenes de la web y de Nginx. Solo devuelve estados HTTP. No contiene
 Next.js ni clientes de base de datos. No inicia una sesión de AdmiCash.
 
 Con autorización para Docker y lectura de identidad, desde WSL y con la
-pareja local 3.14.0 ya comprobada, ejecutar `bash deploy/aws-dev.sh panel test`.
+pareja local 3.15.1 ya comprobada, ejecutar `bash deploy/aws-dev.sh panel test`.
 El comando verifica el destino, las fuentes y las huellas de la pareja antes de
 [extraer el entorno de Node](../deploy/panel/ensayar.sh) de la imagen local.
 El [Dockerfile](../deploy/panel/Dockerfile) parte de una imagen vacía. Compila
@@ -1106,8 +1118,9 @@ del otro negocio. Al terminar se retiran las bases y los contenedores de la
 prueba y su volumen. No conectar este ensayo al piloto.
 
 **Revisión en destino.** Cada paso externo requiere el alcance autorizado.
-Para v3.14.0 selecciona explícitamente la revisión. La comparación verifica
-la entrada `build-demo-entrada-3-14-0`, la demo separada
+Para v3.14.0 y v3.15.1 selecciona explícitamente la revisión. La comparación
+verifica la entrada correspondiente a la web desplegada (`build-demo-entrada-3-14-0`
+o `build-demo-entrada-3-15-1`), la demo separada
 `build-demo-ecs-split-1` apagada, el prefijo de los negocios, el túnel,
 la ausencia de ALB y la pareja seleccionada. La ruta histórica v3.13.3 conserva
 r2. La propuesta anterior de r4 usaba el par con Tres Aromas. No usarla
@@ -1155,7 +1168,7 @@ verificó el control por separado y cada negocio activo con lecturas del
 otro antes y después de instalar las señales. Las temporales se retiraron.
 Falta medir la conmutación y el primer cobro conciliado de ambas cajas.
 
-Para v3.14.0, `candidate diff` y `up` consultan las cuatro definiciones de la
+Para v3.15.1, `candidate diff` y `up` consultan las cuatro definiciones de la
 pila estable. Conservan r5 con el piloto o r2 con su configuración anterior.
 Se detienen ante revisiones mezcladas, una pareja inválida o variables que
 contradigan lo desplegado. Una actualización de la web requiere su propio

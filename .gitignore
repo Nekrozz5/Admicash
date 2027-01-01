@@ -40,6 +40,10 @@ data/
 *.csv
 *.pdf
 
+# Imágenes originales de diseño. Se incluyen las versiones optimizadas.
+/biblioteca-imagenes/*
+!/biblioteca-imagenes/correccion/
+
 # Logs y trazas de depuración
 logs/
 *.log

@@ -9,6 +9,11 @@ node_modules
 backups
 facturas fabri/
 docs/pedidosya-privado/
+
+# Imágenes originales de diseño. Se incluyen las versiones optimizadas.
+biblioteca-imagenes/*
+!biblioteca-imagenes/correccion/
+
 cdk.out
 test-results
 playwright-report

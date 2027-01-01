@@ -10,7 +10,8 @@ recibe el mismo código y esquema, con una base operativa propia. Consulta la
 
 | Capa | Responsabilidad |
 | --- | --- |
-| `app/` y `components/ui/` | Interfaz React para caja y administración. Los contextos de cada área coordinan estado de la interfaz. |
+| `app/` y `components/` | Portal, caja y administración del negocio, acceso inicial y panel central. Cada área coordina su propio estado de interfaz. |
+| [`proxy.js`](../proxy.js) | Distingue el host del panel y los negocios. Filtra rutas, métodos y orígenes antes de resolver la petición. |
 | `app/api/` y `server/actions/` | Entradas HTTP y mutaciones desde la interfaz. Resuelven el negocio, comprueban sesión y permisos cuando la operación los exige y delegan en servidor. |
 | `server/domain/` | Cálculos puros de costos, consumo e impuestos. |
 | `server/repositories/` | SQL parametrizado, persistencia y coordinación de las escrituras del negocio. `server/queries.js` expone la fachada de consultas. |
@@ -23,12 +24,24 @@ Las dependencias y versiones se declaran en [package.json](../package.json).
 
 ## Petición y contexto del negocio
 
-En HTTP, el host identifica el negocio. Las Server Actions protegidas recuperan
-el `tenantId` de la sesión validada. El servidor consulta el registro central,
-contrasta el negocio con la sesión cuando corresponde y establece el contexto
-asíncrono en `server/tenancy/tenant-context.js`. La conexión operativa se
-resuelve por el mapa local o la referencia al secreto del negocio. El cliente
-no selecciona la conexión.
+En el [portal](../app/page.js), cada comercio elige entre Caja y Administración.
+`/caja` redirige a `/caja/pos` y `/admin` a `/admin/arqueos`. La aplicación
+resuelve el negocio también al acceder directamente a una ruta.
+
+1. El servidor obtiene el subdominio de la petición y busca un registro activo
+   en `control_tenants`. [Contexto del negocio](../server/tenancy/tenant-context.js)
+2. Las rutas HTTP usan [el contexto de petición](../server/tenancy/request-context.js).
+   Las acciones protegidas del POS pasan por [ejecutarAction](../server/actions/_wrapper.js).
+   En operaciones autenticadas, [la sesión](../server/lib/sesion.js) debe
+   corresponder al negocio del host y al usuario vigente con el rol requerido.
+3. El [registro](../server/tenancy/tenant-registry.js) resuelve la conexión
+   del servidor y contrasta la identidad de la base con el registro central.
+   El contexto asíncrono mantiene el negocio durante la operación.
+
+El host reservado `panel` tiene [identidad y permisos independientes](SEGURIDAD.md#identidad-del-dueño-de-admicash).
+Cuando se habilita, la raíz dirige a `/plataforma`. La administración del
+comercio no concede acceso al panel central. La ruta `/activar` pertenece al
+[ensayo de incorporación del primer propietario](ALTAS_PLATAFORMA.md).
 
 Las rutas de estado de caja, autenticación y configuración usan
 `Cache-Control: no-store`. El layout raíz aplica `notranslate` para proteger el
@@ -51,6 +64,9 @@ Consulta los [diagramas de petición y venta](ESQUEMA_FUNCIONAMIENTO.md).
   `schema_migrations` en la misma transacción. El aprovisionamiento aplica las
   versiones pendientes y actualiza el registro central después de confirmar
   la base operativa. El historial de cada base acredita su versión aplicada.
+  La [migración operativa v30](../database/migraciones-tenant.js) incorpora
+  códigos de barras. El control de identidad del panel y las extensiones de
+  laboratorio llevan un historial aparte.
 - Guarda instantes en `TIMESTAMPTZ` y usa `America/La_Paz` para mostrar horarios y
   agrupar reportes. Para actualizar instalaciones existentes, sigue el
   [procedimiento local](COLABORACION.md#actualizar-tus-bases-locales-cuando-llegue-una-migración)
@@ -179,7 +195,7 @@ aceptación del transporte. La recepción en bandeja requiere evidencia aparte.
   egresos, arqueos y conciliación, con el RCV validado separado de los pendientes.
 - El PDF se genera en el navegador desde `app/admin/exportarPDF.js`. Incluye
   arqueo, métodos de pago, estimaciones tributarias y detalle de movimientos.
-  [Comprobaciones de exportación](PRUEBAS.md#9-reportes-y-exportación-multiformato)
+  [Comprobaciones de exportación](calidad/PRUEBAS_MANUALES.md#m09)
 
 ## Despliegue
 

@@ -1,22 +1,10 @@
 # Pareja para actualizar una web que ya tiene la demo separada.
-CANDIDATA_WEB=v3.14.0
-CANDIDATA_ENTRADA=build-demo-entrada-3-14-0
+CANDIDATA_WEB=v3.14.1
+CANDIDATA_ENTRADA=build-demo-entrada-3-14-1
 CANDIDATA_REGISTRO=scratch/candidata-$CANDIDATA_WEB.txt
 
-# Solo material de compilación. Excluir incluso los archivos locales ignorados
-# dentro de los directorios de fuentes y limitar las extensiones admitidas.
 fuentes_web() {
-  git ls-files -co --exclude-standard -z -- Dockerfile .dockerignore package.json package-lock.json \
-    next.config.js postcss.config.js tailwind.config.js proxy.js jsconfig.json instrumentation.js \
-    app components database lib public scripts server |
-    LC_ALL=C sort -zu |
-    while IFS= read -r -d '' ruta; do
-      [[ -f $ruta && ! -L $ruta ]] || { echo "Fuente ausente o simbólica" >&2; return 1; }
-      case $ruta in
-        Dockerfile|.dockerignore|*.js|*.jsx|*.css|*.json|*.svg) printf '%s\0' "$ruta" ;;
-        *) echo "Revisa el tipo de fuente antes de empaquetarlo." >&2; return 1 ;;
-      esac
-    done
+  bash deploy/lib/fuentes-web.sh candidata
 }
 
 fuentes_entrada() {
@@ -24,7 +12,7 @@ fuentes_entrada() {
 }
 
 huella_candidata() {
-  { fuentes_web && fuentes_entrada && printf '%s\0' deploy/lib/candidata.sh deploy/lib/comprobar-candidata.cjs; } |
+  { fuentes_web && fuentes_entrada && printf '%s\0' deploy/lib/candidata.sh deploy/lib/fuentes-web.sh deploy/lib/comprobar-candidata.cjs; } |
     xargs -0 sha256sum -- | sha256sum | cut -d' ' -f1
 }
 

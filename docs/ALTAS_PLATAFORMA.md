@@ -9,8 +9,10 @@ autoriza por separado la invitación. El primer propietario completa el asistent
 
 ## Qué se ensaya
 
-La revisión local usa la aplicación 3.13.3, el catálogo de plataforma en
-control v3 con sus extensiones de laboratorio y el esquema operativo v30.
+El ensayo de la revisión 3.13.3 usó el catálogo de plataforma en control v3
+con sus extensiones de laboratorio y el esquema operativo v30.
+El [piloto de mensualidad manual](REGLAS_NEGOCIO.md#mensualidad-manual-del-piloto-en-laboratorio)
+usa un control independiente y mantiene cerradas las vistas de alta.
 `control_tenants.schema_version` registra la versión operativa del negocio.
 El [fixture](../tests/fixtures/migrations/index.js#L6) fija el destino del
 historial común en `VERSION_VIGENTE = 30`.

@@ -20,7 +20,7 @@ test('AL · Solo se cobra la venta y el propietario no tiene una vista de propin
   await cobro.getByRole('button', { name: 'Exacto' }).click();
   await expect(cobro.getByLabel(/Billete Recibido/)).toHaveValue('40');
   await cobro.getByLabel(/Billete Recibido/).fill('50');
-  await expect(cobro.getByLabel(/Cambio que Sale/)).toHaveValue('10');
+  await expect(cobro.getByLabel(/Cambio que Sale/)).toHaveValue('10.00');
   const id = await confirmarVenta(page, cobro, 'efectivo', 40);
   await expect(page.getByText('Cambio entregado: Bs 10.00', { exact: true })).toBeVisible();
   await expect(page.getByText(/propina/i)).toHaveCount(0);

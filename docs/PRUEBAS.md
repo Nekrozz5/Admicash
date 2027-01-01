@@ -6,6 +6,8 @@ aserciones, la [estrategia](calidad/ESTRATEGIA_PRUEBAS.md) para escoger el nivel
 prueba y los [procedimientos manuales](calidad/PRUEBAS_MANUALES.md) para las
 comprobaciones en navegador o con servicios externos.
 
+[Comandos y entorno](#pruebas-automatizadas) · [Recuperación](#reapertura-desde-una-copia) · [Migraciones](#migraciones-y-aprovisionamiento) · [Integración continua](#verificaciones-de-calidad-en-github-actions)
+
 ## Facturación v12 sin conexión al proveedor
 
 Las pruebas usan datos sintéticos. No cargan `.env.local` con los comandos siguientes.
@@ -46,7 +48,6 @@ el [Dockerfile](../Dockerfile), que también usa GitHub Actions.
 | `npm run docs:check` | Comprueba enlaces locales, referencias de la matriz y scripts npm vigentes. |
 | `npm run imports:check` | Comprueba los límites de imports del árbol de trabajo respecto a `HEAD`. |
 
-Antes `npm test` era un alias del simulador. Ahora ejecuta las unitarias.
 Para recorrer el flujo comercial, usa `npm run simular`. Los informes
 `tests/reporte_simulacion.md` y `tests/reporte_simulacion.json` indican los
 escenarios ejecutados, aprobados, fallidos y omitidos. Un escenario obligatorio
@@ -90,6 +91,37 @@ permiten comprobar los recorridos locales con datos sintéticos.
 ```bash
 npm run test:all
 ```
+
+### Ensayos separados
+
+`test:all` ejecuta la secuencia de [package.json](../package.json).
+Los siguientes casos requieren preparación adicional.
+
+| Ensayo | Alcance |
+| --- | --- |
+| [Titular del panel](../tests/e2e/panel-titular.spec.js) | Requiere el laboratorio privado con Chromium y `PANEL_E2E_LAB=1`. Comprueba la mensualidad manual y el aislamiento del segundo negocio. |
+| [Recorrido M58](calidad/PRUEBAS_MANUALES.md#m58) | Se activa por separado con `POS_E2E_RECORRIDO=1` en un lote nuevo. Describe el ensayo anterior de altas y soporte. Las vistas de ese ensayo están cerradas en el piloto actual. |
+| [Continuidad de dos cajas](../tests/continuidad/README.md) | Usa su propio lanzador, un entorno aislado y dos comercios sintéticos. Comprueba pagos y accesos al perder el servidor original. |
+
+Los archivos `*.historico.js` del panel anterior quedan fuera de la selección
+de Playwright. La [prueba de acceso](../tests/e2e/plataforma.spec.js)
+comprueba que las vistas retiradas devuelvan 404 incluso con una sesión válida.
+
+### Imágenes en copias aisladas de la aplicación
+
+La [candidata](../deploy/lib/candidata.sh), la [ventana del panel](../deploy/panel/probar-persistente.sh)
+y el [ensayo de continuidad](../tests/continuidad/ejecutar.sh) usan una
+[lista común](../deploy/lib/fuentes-web.sh) para incluir el logotipo, el icono
+y el símbolo de `biblioteca-imagenes/correccion/`. Cada recurso debe figurar
+en el índice de Git y ser un archivo regular con contenido. Los originales,
+los borradores y los enlaces simbólicos quedan fuera. El panel en modo
+`persistente` funciona sin la interfaz web.
+
+Si cambias los imports de marca, actualiza la lista y la
+[prueba de empaquetado](../tests/unit/empaquetado-web.test.js). Desde la raíz,
+`node --test tests/unit/empaquetado-web.test.js` comprueba con Bash, Git y tar
+los archivos incluidos y el efecto de cada imagen en la huella de la candidata.
+Usa copias temporales y funciona sin Docker, PostgreSQL ni acceso a la red.
 
 ### Ciclo comercial del POS en Chromium
 
@@ -252,9 +284,10 @@ se habilita con `POSTGRES_TEST_URL` fuera de producción y exige una base
 temporal vacía. Tras insertar datos sintéticos,
 el ejecutor habitual aplica todas las pendientes. Se comprueban las versiones
 consecutivas y las fechas de aplicación anteriores. El destino común es v30,
-según [`VERSION_VIGENTE`](../tests/fixtures/migrations/index.js#L6). En
-la aplicación local 3.13.3, el catálogo de plataforma usa control v3 con
-extensiones de laboratorio para el alta. El registro
+según [`VERSION_VIGENTE`](../tests/fixtures/migrations/index.js#L6). El
+[laboratorio de altas](ALTAS_PLATAFORMA.md) usa control v3 con extensiones
+propias. El [piloto manual](SEGURIDAD.md#vigencia-manual-en-control-de-ensayo)
+usa un control independiente. En cada base preparada, el registro
 `control_tenants.schema_version` debe coincidir con la operativa.
 
 | Origen | Comprobaciones al aplicar el historial vigente |
@@ -271,8 +304,7 @@ extensiones de laboratorio para el alta. El registro
 El aprovisionamiento contrasta `control_tenants.schema_version` con el
 historial de dos negocios. [Alta](../tests/integration/postgres-alta.test.js#L389)
 comprueba la recuperación y la versión registrada. [M53](calidad/PRUEBAS_MANUALES.md#m53)
-comprueba el alta en Chromium y [M58](calidad/PRUEBAS_MANUALES.md#m58) repite el
-recorrido hasta la apertura en un lote separado. Las pruebas contables y de confirmación fiscal
+documenta el alta en Chromium del panel anterior. Las pruebas contables y de confirmación fiscal
 también se ejecutan en dos bases operativas distintas. El CLI de producción
 siempre aplica todas las migraciones pendientes.
 
@@ -394,10 +426,11 @@ NODE_ENV=test node --test tests/integration/postgres-delivery.test.js
 npm run test:e2e -- --retries=0 delivery.spec.js
 ```
 
-## 9. Reportes y Exportación Multiformato
+<a id="9-reportes-y-exportación-multiformato"></a>
+<a id="10-notificaciones-automáticas-por-correo-electrónico"></a>
 
-[Procedimiento de verificación de reportes](calidad/PRUEBAS_MANUALES.md#m09).
+## Reportes y correo
 
-## 10. Notificaciones Automáticas por Correo Electrónico
-
-[Procedimiento con SMTP externo](calidad/PRUEBAS_MANUALES.md#m10).
+- [M09](calidad/PRUEBAS_MANUALES.md#m09) comprueba las descargas y los formatos de reporte.
+- [M10](calidad/PRUEBAS_MANUALES.md#m10) verifica el correo de cierre con Excel y la recepción en un buzón autorizado.
+- [M46](calidad/PRUEBAS_MANUALES.md#m46) usa reloj y transporte simulados para el reporte diario.

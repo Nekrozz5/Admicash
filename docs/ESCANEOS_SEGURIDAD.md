@@ -1,12 +1,13 @@
-# Escaneos de seguridad
+# Escaneos y revisiones de seguridad
 
-Los workflows de `.github/workflows/security.yml` y `security-services.yml` se ejecutan en push, pull request, cada lunes y manualmente. No levantan la aplicación ni ejecutan la batería de pruebas. En push y pull request, Gitleaks y Betterleaks bloquean secretos introducidos por los commits nuevos. La ejecución programada o manual revisa el historial completo y seguirá señalando las coincidencias antiguas hasta que se resuelvan.
+Los flujos [Security scans](../.github/workflows/security.yml) y [Security services](../.github/workflows/security-services.yml) se ejecutan en push, pull request, cada lunes y manualmente. En push y pull request, Gitleaks y Betterleaks revisan los commits nuevos. La ejecución programada o manual revisa el historial completo. Consulta los [comandos de cada control](SEGURIDAD.md) y el resultado de la revisión que quieres publicar.
 
 | Control | Herramienta | Activación |
 | --- | --- | --- |
 | Secretos en commits nuevos; auditoría semanal del historial completo | Gitleaks y Betterleaks | Automática |
 | SAST de JavaScript y archivos compatibles | Semgrep y CodeQL | Automática; CodeQL requiere que GitHub permita Code scanning para el repositorio |
 | SCA de dependencias npm instaladas | OWASP Dependency-Check | Automática; instala con `npm ci --ignore-scripts` y usa la imagen oficial con base NVD actualizada periódicamente |
+| Imagen de ejecución para Linux amd64 | Grype | Automática sobre la imagen construida en el flujo. Consulta el [alcance del análisis de imagen](SEGURIDAD.md#artefactos-del-build-y-escaneo-de-imagen). |
 | SAST y SCA adicional | SonarQube Cloud | Definir `SONAR_PROJECT_KEY`, `SONAR_ORGANIZATION` y `SONAR_TOKEN`; SCA requiere la licencia correspondiente |
 | SCA adicional | Snyk | Definir `SNYK_TOKEN` |
 
@@ -48,3 +49,18 @@ Se ejecutaron los escáneres disponibles en WSL. Los valores detectados por los 
 | SonarQube y Snyk | Pendientes de credenciales de sus servicios |
 
 Los hallazgos de secretos actuales se concentran en ejemplos, pruebas, documentación y dos scripts de operación. El historial también contiene artefactos antiguos de `.next/`. Las coincidencias no se han validado como credenciales activas y no se han añadido exclusiones. En dependencias, `exceljs` es directa de producción; `unzipper` y `uuid` llegan mediante `exceljs`. `cross-spawn` y `undici` llegan por `shadcn` y sus dependencias de desarrollo. Se debe revisar cada alerta y actualizar o sustituir los paquetes afectados según el reporte HTML local de OWASP.
+
+## Revisión del 23 de noviembre de 2026
+
+La rama `codex/seguridad-endurecimiento` introdujo el cifrado SMTP, los
+contadores persistentes de acceso, las sesiones administrativas revocables y
+la limitación del selector público a cajeros activos. La revisión registró
+compilación e integración PostgreSQL satisfactorias, 37 de 37 pasos del
+simulador y dos pruebas SMTP aprobadas. La verificación de revocación
+administrativa fue parcial. El análisis de dependencias de producción
+registró seis vulnerabilidades moderadas.
+
+La revisión dejó abierta la decisión de exponer un cierre de todas las sesiones
+y señaló la dependencia del proxy para identificar la IP. Los procedimientos
+actuales están en [Controles de aplicación y despliegue](SEGURIDAD.md#controles-de-aplicación-y-despliegue)
+y [Credencial técnica del negocio](SEGURIDAD.md#credencial-técnica-del-negocio).

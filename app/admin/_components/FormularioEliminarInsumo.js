@@ -40,9 +40,9 @@ export default function FormularioEliminarInsumo({ insumoAEliminar, onClose, lim
     }
 
     return (
-                <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-                    <div className="bg-white rounded-xl shadow-2xl border border-red-200 max-w-md w-full flex flex-col overflow-hidden">
-                        <div className="px-5 py-4 border-b border-red-100 bg-red-50/70 flex justify-between items-center shrink-0">
+                <div className="fondo-ventana">
+                    <div className="ventana max-w-md">
+                        <div className="border-b border-red-100 bg-red-50/70 flex justify-between items-center shrink-0">
                             <div className="flex items-center gap-2">
                                 <Trash2 className="w-5 h-5 text-red-700" />
                                 <div>
@@ -64,7 +64,7 @@ export default function FormularioEliminarInsumo({ insumoAEliminar, onClose, lim
                                 <X className="w-4 h-4" />
                             </button>
                         </div>
-                        <form onSubmit={handleConfirmarEliminarInsumo} className="p-5 flex flex-col gap-3.5">
+                        <form onSubmit={handleConfirmarEliminarInsumo} className="cuerpo-ventana flex flex-col gap-3">
                             <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
                                 <p className="m-0 font-semibold mb-1 flex items-center gap-1.5">
                                     <AlertTriangle className="w-4 h-4 text-amber-700" />
@@ -95,7 +95,7 @@ export default function FormularioEliminarInsumo({ insumoAEliminar, onClose, lim
                                     Debe ingresar una justificación válida para auditoría interna.
                                 </span>
                             </label>
-                            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                            <div className="acciones-ventana">
                                 <Button
                                     type="button"
                                     variant="outline"

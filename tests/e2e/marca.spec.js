@@ -70,7 +70,8 @@ test('CB y CC · previsualizar, corregir, guardar, alternar y restablecer sin me
   }
   const alertaPortal = page.getByRole('main').getByRole('alert');
   await expect(alertaPortal).toHaveText('No se pudo cargar la identidad del negocio.');
-  await expect(portalCaja(page)).toHaveCSS('background-color', 'rgb(2, 132, 199)');
+  await expect(portalCaja(page)).toHaveCSS('background-color', 'rgb(0, 119, 115)');
+  await expect(portalCaja(page)).toHaveCSS('color', 'rgb(255, 255, 255)');
   await page.unroute('**/api/caja', interrumpirCarga);
   await page.getByRole('button', { name: 'Reintentar carga' }).press('Enter');
   await expect(page.getByText('Negocio Comercial E2E', { exact: true })).toBeVisible();
@@ -177,7 +178,8 @@ test('CB y CC · previsualizar, corregir, guardar, alternar y restablecer sin me
   await guardar().press('Enter');
   await expect(marca(page).getByText('Marca guardada.')).toBeVisible();
   await page.goto(a);
-  await expect(portalCaja(page)).toHaveCSS('background-color', 'rgb(2, 132, 199)');
+  await expect(portalCaja(page)).toHaveCSS('background-color', 'rgb(0, 119, 115)');
+  await expect(portalCaja(page)).toHaveCSS('color', 'rgb(255, 255, 255)');
   await expect(page.locator('main [data-marca-logo="alternativo"]')).toBeVisible();
   await vecina.bringToFront();
   await vecina.reload();

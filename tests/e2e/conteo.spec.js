@@ -192,6 +192,7 @@ test.describe('AR · conteo desde el celular', () => {
       await page.unroute('**/admin/insumos', perderConfirmacion);
       await panel.getByRole('button', { name: 'Volver a Insumos' }).click();
       await page.getByRole('button', { name: /Desplegar Kardex/ }).click();
+      await page.getByRole('button', { name: new RegExp(`Ver detalles de movimiento ${antesDelReintento[0].id} de `) }).click();
       const filaCafe = page.getByRole('row').filter({ has: page.getByRole('cell', { name: `#${antesDelReintento[0].id}`, exact: true }) });
       await expect(filaCafe.getByText(motivo, { exact: true })).toBeVisible();
       await expect(filaCafe.getByText('Responsable · Administrador E2E')).toBeVisible();

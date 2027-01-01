@@ -10,7 +10,6 @@ modo=${1:-persistente}
 nodo=$(dirname "$(dirname "$(readlink -f "$(command -v node)")")")
 postgres=$(pg_config --bindir)
 [[ "$postgres" == /usr/lib/postgresql/*/bin && -x "$postgres/pg_ctl" ]]
-archivos=(database server lib scripts tests/entrada-panel deploy/panel package.json)
 extra=()
 aislar=(bwrap --unshare-all)
 if [[ $modo == ventana ]]; then
@@ -31,11 +30,9 @@ if [[ $modo == ventana ]]; then
     pw=$(realpath -e "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}")
     [[ -d $pw && -n $(find "$pw" -mindepth 1 -maxdepth 1 -name 'chromium_headless_shell-*' -print -quit) ]]
     extra=(--ro-bind "$nginx" /run/nginx --ro-bind "$pw" /pw --setenv PLAYWRIGHT_BROWSERS_PATH /pw)
-    archivos+=(app components public jsconfig.json package-lock.json next.config.js tailwind.config.js
-        postcss.config.js proxy.js instrumentation.js)
 fi
 # Solo fuentes del repositorio. Sin entorno local, historiales ni directorios de datos.
-git ls-files -co --exclude-standard -z -- "${archivos[@]}" |
+bash deploy/lib/fuentes-web.sh "$modo" |
     tar -cf - --null --files-from=- |
     env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C.UTF-8 \
     "${aislar[@]}" --cap-drop ALL --new-session --die-with-parent \

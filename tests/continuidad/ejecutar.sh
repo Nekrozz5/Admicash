@@ -25,19 +25,7 @@ for programa in pg_ctl postgres pg_basebackup pg_verifybackup initdb psql; do
 done
 
 # Solo código del árbol de trabajo. Nunca montar el repositorio, el perfil ni .env.
-fuentes() {
-  git ls-files -z --cached --others --exclude-standard -- app components database lib public server \
-    scripts tests/continuidad tests/e2e/helpers tests/postgres-fixture.js package.json package-lock.json \
-    jsconfig.json next.config.js playwright.config.js instrumentation.js postcss.config.js proxy.js tailwind.config.js |
-  while IFS= read -r -d '' archivo; do
-    [[ -f "$archivo" && ! -L "$archivo" ]] || exit 65
-    case "$archivo" in
-      */.env*|*/backups/*|*.pem|*.key|*.dump|*.log) exit 65 ;;
-      *) printf '%s\0' "$archivo" ;;
-    esac
-  done
-}
-fuentes | tar -cf - --null --files-from=- |
+bash deploy/lib/fuentes-web.sh continuidad | tar -cf - --null --files-from=- |
   env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C.UTF-8 \
   unshare --user --map-current-user --net --keep-caps /bin/bash -euc '
     ip link set lo up

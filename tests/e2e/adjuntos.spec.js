@@ -17,6 +17,9 @@ async function registrarCompra(page) {
   await expect(confirmacion).toBeVisible();
   const id = Number((await confirmacion.textContent()).match(/compra #(\d+) en Kardex/)[1]);
   await page.getByRole('button', { name: /Desplegar Kardex/ }).press('Enter');
+  if (await page.evaluate(() => matchMedia('(max-width: 767px)').matches)) {
+    await page.getByRole('button', { name: new RegExp(`Ver detalles de movimiento ${id} de `) }).click();
+  }
   const fotos = page.getByRole('button', { name: `Fotos de la compra #${id}`, exact: true });
   await expect(fotos).toBeVisible();
   return { fotos, id };
@@ -140,6 +143,7 @@ test('AP · Fotos privadas desde la compra, pérdida de respuesta y reintento si
 
   await page.reload();
   await page.getByRole('button', { name: /Desplegar Kardex/ }).press('Enter');
+  await page.getByRole('button', { name: new RegExp(`Ver detalles de movimiento ${id} de `) }).click();
   const desdeKardex = page.getByRole('button', { name: `Fotos de la compra #${id}`, exact: true });
   await desdeKardex.press('Enter');
   await expect(guardada).toHaveJSProperty('naturalWidth', 24);

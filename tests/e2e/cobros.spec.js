@@ -27,6 +27,10 @@ test.describe('Cobro mixto', () => {
     await page.reload();
     await elegirProducto(page, productos.efectivo);
     const cobro = await abrirCobro(page, 10.01);
+    await expect(cobro.getByRole('button', { name: 'Bs 10', exact: true })).toHaveCount(0);
+    await cobro.getByRole('button', { name: 'Bs 20', exact: true }).click();
+    await expect(cobro.getByLabel(/Cambio que Sale de Caja/)).toHaveValue('9.99');
+    await cobro.getByLabel(/Billete Recibido/).clear();
     const metodoMixto = cobro.getByRole('button', { name: 'Mixto', exact: true });
     const descuento = cobro.getByLabel(/Descuento Ticket/);
     const efectivo = cobro.getByLabel(/Parte en Efectivo/);
@@ -89,7 +93,7 @@ test.describe('Cobro mixto', () => {
     await efectivo.fill('13.40');
     await expect(qr).toHaveValue('20');
     await recibido.fill('20');
-    await expect(vuelto).toHaveValue('6.6');
+    await expect(vuelto).toHaveValue('6.60');
     await confirmar.click();
     await expect(cobro).toBeHidden();
     await expect(page.getByText(/Cobrado Bs 33\.40/)).toBeVisible();

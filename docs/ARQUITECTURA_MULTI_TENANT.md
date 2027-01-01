@@ -10,7 +10,7 @@ instancia privada de RDS PostgreSQL.
 El servidor resuelve el negocio por el subdominio, consulta el registro y
 verifica la coincidencia del `tenant_id` de la sesión cuando corresponde.
 
-`cafeteria` es el negocio piloto. Todos los planes usan la misma aplicación y el
+Todos los planes usan la misma aplicación y el
 mismo esquema operativo. Cada negocio guarda su configuración en su propia base.
 Las correcciones generales, incluida la [v10 contable](CONTABILIDAD_B_V10.md),
 forman parte del producto común. El nombre de un negocio piloto o de prueba
@@ -21,12 +21,16 @@ Desarrollo: navegador → subdominio .localhost → Next.js → PostgreSQL local
                                                    ├─ control_plane
                                                    └─ base operativa del tenant
 
-Cloud previsto: navegador → ingreso HTTPS validado → Next.js en ECS → RDS privado
-                                                             ├─ control_plane
-                                                             └─ base operativa del tenant
+Desarrollo en la nube: navegador → entrada HTTPS → Next.js en ECS → RDS privado
+                                                                   ├─ control_plane
+                                                                   └─ base operativa del negocio
 ```
 
-Cloudflare Tunnel con `cloudflared` es una opción de ingreso prevista para el corte público; no se da por desplegada ni validada aquí. Si se usa, debe preservar `Host` para resolver el tenant por subdominio. El flujo de petición y sesión se muestra en [Esquema de funcionamiento](ESQUEMA_FUNCIONAMIENTO.md).
+La entrada debe preservar `Host` para resolver el negocio por subdominio.
+El [diagrama de petición y sesión](ESQUEMA_FUNCIONAMIENTO.md) distingue el
+POS del acceso privado del titular. La [demo pública](AWS-DEV.md#demo-pública-en-ecs)
+tiene su propia entrada. El nombre `demo` continúa disponible para el
+[ejemplo local](COLABORACION.md#4-crear-tablas-y-datos-demo).
 
 ## Niveles de aislamiento
 
@@ -61,16 +65,19 @@ RDS (sharding por grupos).
 
 ### Registro de control
 
-La base de control tendrá, como mínimo:
+La [migración de control](../database/migraciones-control.js) crea
+`control_tenants`. El [registro del servidor](../server/tenancy/tenant-registry.js)
+usa sus campos en tres momentos.
 
-- `tenant_id` estable y no reutilizable.
-- nombre y estado del negocio.
-- plan contratado y nivel de aislamiento.
-- identificador del shard/RDS asignado.
-- nombre lógico de la base del tenant.
-- referencia al secreto de conexión en AWS Secrets Manager.
-- versión de esquema y último backup exitoso.
-- estado del último aprovisionamiento y su error, si existiera.
+| Momento | Datos del registro |
+| --- | --- |
+| Resolver el negocio | `slug`, `tenant_id`, `nombre` y `estado`. La operación ordinaria exige un negocio activo. |
+| Abrir la conexión y verificar sesiones | `database_name`, `database_secret_ref`, `base_oid`, `registro_oid` y `generacion_acceso`. |
+| Mantener la instalación | `schema_version`, `provisionamiento_iniciado_en`, `ultimo_error_provisionamiento` y `ultimo_backup_exitoso`. |
+
+El campo `plan` conserva la referencia histórica. El [piloto de mensualidad manual](REGLAS_NEGOCIO.md#mensualidad-manual-del-piloto-en-laboratorio)
+separa la suspensión comercial del estado técnico. Los planes versionados y las
+suscripciones programadas pertenecen a otro ensayo.
 
 ### Base de cada negocio
 
@@ -82,10 +89,10 @@ nuevo. La ejecución se controla por base para preservar el aislamiento de datos
 
 ### Sesión y autorización
 
-El token de sesión deberá incluir el tenant resuelto por el servidor. Todas las
-acciones, repositorios y reportes deberán adquirir la conexión a través del
-contexto autenticado; no se permitirá seleccionar un tenant mediante un parámetro
-del cliente.
+El [servidor](../server/lib/sesion.js) contrasta el negocio de la sesión con el
+del host. Los repositorios y reportes reciben la conexión del contexto del
+negocio. El nombre de la base por sí solo no acredita su identidad tras una
+restauración. Consulta [Sesiones tras una recuperación](SEGURIDAD.md#sesiones-tras-una-recuperación).
 
 ### Límite de emparejamiento POS
 
@@ -123,24 +130,29 @@ registrados en [Evidencia RDS/ECS de desarrollo](EVIDENCIA_RDS_ECS_DEV.md#conexi
   para una fase posterior.
 - Las conexiones cloud usan `PG_SSL=true`; cuando `PG_SSL_CA` está definida,
   Node.js y `pg_dump` validan la cadena de confianza y el hostname del servidor.
-- `npm run backup -- <slug>` genera un archivo de formato personalizado con
-  `pg_dump` y retención local por tenant. El almacenamiento en S3 queda para el
-  despliegue cloud.
-- Después de generar el archivo, actualiza `control_tenants.ultimo_backup_exitoso`.
-- Prueba periódica de restauración en una base temporal.
-- Registro del resultado y versión de esquema de cada backup.
+- [`npm run backup -- <slug>`](../scripts/backup-postgres.js) genera un
+  archivo de formato personalizado con `pg_dump`. Por defecto conserva las
+  copias en `backups/`. Con `BACKUP_S3_BUCKET` definido, la copia local
+  requiere `BACKUP_KEEP_LOCAL=true`.
+- El proceso actualiza `control_tenants.ultimo_backup_exitoso` después de
+  completar la copia. Para acreditar la recuperación hay que verificar el
+  contenido y el acceso en un [ensayo de restauración](RESPALDOS_S3.md#ensayo-aislado-de-restauración).
 
 Un snapshot completo de RDS no sustituye al backup individual por tenant.
 
 ## Aprovisionamiento y corte operativo
 
-1. Aplicar las migraciones de control y registrar el negocio.
-2. Crear la base operativa en la instancia asignada y ejecutar
-   `npm run provision:tenant -- <slug>`. Antes de aplicar las migraciones, el
-   script exige un pool de conexiones distinto del de control y verifica que el
-   nombre de la base conectada coincida con el registrado para el tenant.
-3. Conciliar los datos del primer negocio antes del corte operativo.
-4. Verificar un respaldo PostgreSQL y su restauración en una base temporal.
+1. Aplicar las migraciones de control.
+2. **Crear la base operativa antes de registrar el negocio** en el flujo
+   manual. El trigger `control_base_inicial` guarda su identificador de
+   PostgreSQL al insertar el registro. Si la base aún no existe, el vínculo
+   queda incompleto y la conexión operativa se rechaza.
+3. Configurar la conexión y ejecutar el [aprovisionamiento local](COLABORACION.md#crear-cafeteria-manualmente).
+   El script comprueba que la base esté separada de control y coincida con
+   el nombre registrado.
+4. Conciliar los datos y verificar la restauración en una base temporal
+   antes del corte. Para una base recuperada, seguir el [procedimiento de
+   autorización](RESPALDOS_S3.md#autorización-de-una-base-recuperada).
 
 Durante el aprovisionamiento, `control_tenants.estado` sigue este flujo:
 

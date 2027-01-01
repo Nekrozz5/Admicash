@@ -56,10 +56,10 @@ export default function FormularioEditarInsumo({ insumoAEditar, onClose, limpiar
     }
 
     return (
-                <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-                    <div className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-lg w-full flex flex-col overflow-hidden">
+                <div className="fondo-ventana">
+                    <div className="ventana max-w-lg">
                         {/* Cabecera del Modal */}
-                        <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center shrink-0">
+                        <div className="border-b border-slate-200 bg-slate-50 flex justify-between items-center shrink-0">
                             <div>
                                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 m-0">
                                     <Edit2 className="w-4 h-4 text-slate-700" />
@@ -82,7 +82,7 @@ export default function FormularioEditarInsumo({ insumoAEditar, onClose, limpiar
                         </div>
 
                         {/* Formulario de Edición */}
-                        <form onSubmit={handleGuardarEdicionInsumo} className="p-5 flex flex-col gap-4">
+                        <form onSubmit={handleGuardarEdicionInsumo} className="cuerpo-ventana flex flex-col gap-3">
                             <label className="text-xs font-semibold text-slate-700 flex flex-col gap-1">
                                 Nombre del Material / Insumo:
                                 <Input
@@ -178,7 +178,7 @@ export default function FormularioEditarInsumo({ insumoAEditar, onClose, limpiar
                                 </span>
                             </div>
 
-                            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                            <div className="acciones-ventana">
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -191,7 +191,7 @@ export default function FormularioEditarInsumo({ insumoAEditar, onClose, limpiar
                                 <Button
                                     type="submit"
                                     disabled={guardandoEdicionInsumo}
-                                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold gap-1.5"
+                                    className="bg-primary hover:bg-teal-800 text-white font-semibold gap-1.5"
                                 >
                                     <Save className="w-4 h-4" />
                                     <span>{guardandoEdicionInsumo ? 'Guardando...' : 'Guardar Cambios'}</span>

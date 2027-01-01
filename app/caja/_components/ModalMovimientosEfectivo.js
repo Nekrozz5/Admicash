@@ -158,15 +158,15 @@ export default function ModalMovimientosEfectivo({
     }
 
     const contenidoFormulario = (
-        <div className="space-y-4">
+        <div className="space-y-3">
             {/* Pestañas para alternar entre Ingreso y Egreso */}
             <div className="flex gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200">
                 <button
                     type="button"
                     onClick={() => { if (typeof onLimpiarAlertas === 'function') onLimpiarAlertas(); setPestaña('ingreso'); }}
-                    className={`flex-1 py-2 px-3 text-xs sm:text-sm font-bold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                    className={`min-h-11 flex-1 py-1 px-1 text-xs sm:text-sm font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                         pestaña === 'ingreso'
-                            ? 'bg-white shadow-xs text-sky-700 border border-slate-200/80'
+                            ? 'bg-white shadow-xs text-primary border border-slate-200/80'
                             : 'text-slate-600 hover:text-slate-900'
                     }`}
                 >
@@ -176,9 +176,9 @@ export default function ModalMovimientosEfectivo({
                 <button
                     type="button"
                     onClick={() => { if (typeof onLimpiarAlertas === 'function') onLimpiarAlertas(); setPestaña('egreso'); }}
-                    className={`flex-1 py-2 px-3 text-xs sm:text-sm font-bold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                    className={`min-h-11 flex-1 py-1 px-1 text-xs sm:text-sm font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                         pestaña === 'egreso'
-                            ? 'bg-white shadow-xs text-sky-700 border border-slate-200/80'
+                            ? 'bg-white shadow-xs text-primary border border-slate-200/80'
                             : 'text-slate-600 hover:text-slate-900'
                     }`}
                 >
@@ -188,13 +188,12 @@ export default function ModalMovimientosEfectivo({
             </div>
 
             {pestaña === 'ingreso' ? (
-                <div className="space-y-4">
-                    <p className="p-3 bg-sky-50 border border-sky-200 rounded-lg text-xs text-sky-950 leading-relaxed m-0">
-                        Usa esta opción cuando el dueño o administrador entregue billetes o monedas adicionales a la caja para tener cambio disponible.
-                        Este monto <strong>se suma al dinero esperado en el cajón</strong>, pero <strong>no cuenta como venta de productos</strong>.
+                <div className="space-y-3">
+                    <p className="rounded-lg bg-teal-50 p-2.5 text-sm text-teal-950">
+                        El sencillo aumenta el efectivo esperado en caja y queda separado de las ventas.
                     </p>
-                    <form onSubmit={handleRegistrarIngreso} className="space-y-3.5 text-slate-800">
-                        <label className="text-xs font-bold text-slate-700 flex flex-col gap-1">
+                    <form onSubmit={handleRegistrarIngreso} className="space-y-3 text-slate-800">
+                        <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-slate-700">
                             <span className="flex items-center gap-1.5">
                                 <Banknote className="w-4 h-4 text-emerald-600" />
                                 <span>Monto en Efectivo que Entra al Cajón (Bs):</span>
@@ -207,10 +206,10 @@ export default function ModalMovimientosEfectivo({
                                 placeholder="Ej. 200.00"
                                 value={montoIngresoEfectivo}
                                 onChange={(e) => setMontoIngresoEfectivo(e.target.value)}
-                                className="w-full px-3 py-2 rounded-lg border-2 border-emerald-400 bg-white text-base font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-300"
+                                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-base font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-300"
                             />
                         </label>
-                        <label className="text-xs font-bold text-slate-700 flex flex-col gap-1">
+                        <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-slate-700">
                             <span>Motivo Obligatorio (Justificación):</span>
                             <input
                                 type="text"
@@ -221,7 +220,7 @@ export default function ModalMovimientosEfectivo({
                                 className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-sky-400"
                             />
                         </label>
-                        <div className="flex gap-2.5 pt-2 border-t border-slate-200 justify-end items-center">
+                        <div className="acciones-ventana">
                             {isModal && onClose && (
                                 <button
                                     type="button"
@@ -234,7 +233,7 @@ export default function ModalMovimientosEfectivo({
                             <button
                                 type="submit"
                                 disabled={guardando}
-                                className="px-5 py-2 text-sm font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                                className="px-5 py-2 text-sm font-bold rounded-lg bg-primary hover:bg-teal-800 active:bg-teal-900 text-white shadow-xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                             >
                                 {guardando ? 'Guardando...' : 'Confirmar Entrada de Efectivo'}
                             </button>
@@ -242,12 +241,12 @@ export default function ModalMovimientosEfectivo({
                     </form>
                 </div>
             ) : (
-                <div className="space-y-4">
-                    <p className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-950 leading-relaxed m-0">
-                        Registra aquí cualquier salida de efectivo autorizada para gastos operativos del día (deja siempre el recibo o comprobante físico dentro del cajón).
+                <div className="space-y-3">
+                    <p className="rounded-lg bg-amber-50 p-2.5 text-sm text-amber-950">
+                        Registra solo gastos autorizados y guarda el comprobante en el cajón.
                     </p>
-                    <form onSubmit={handleRegistrarEgreso} className="space-y-3.5 text-slate-800">
-                        <label className="text-xs font-bold text-slate-700 flex flex-col gap-1">
+                    <form onSubmit={handleRegistrarEgreso} className="space-y-3 text-slate-800">
+                        <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-slate-700">
                             <span className="flex items-center gap-1.5">
                                 <Banknote className="w-4 h-4 text-rose-600" />
                                 <span>Monto que sale de Caja (Bs):</span>
@@ -260,7 +259,7 @@ export default function ModalMovimientosEfectivo({
                                 placeholder="0.00"
                                 value={montoEgreso}
                                 onChange={(e) => setMontoEgreso(e.target.value)}
-                                className="w-full px-3 py-2 rounded-lg border-2 border-slate-400 bg-white text-base font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-sky-400"
+                                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-base font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-sky-400"
                             />
                         </label>
 
@@ -269,7 +268,7 @@ export default function ModalMovimientosEfectivo({
                                 Modalidad: <strong>Efectivo Físico del Cajón</strong>
                             </div>
                         ) : (
-                            <label className="text-xs font-bold text-slate-700 flex flex-col gap-1">
+                            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-slate-700">
                                 <span>Método de Salida:</span>
                                 <select
                                     value={metodoEgreso}
@@ -282,26 +281,26 @@ export default function ModalMovimientosEfectivo({
                             </label>
                         )}
 
-                        <label className="text-xs font-bold text-slate-700 flex flex-col gap-1">
+                        <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-slate-700">
                             <span>Categoría Contable de la Salida:</span>
                             <select
                                 value={categoriaEgreso}
                                 onChange={(e) => setCategoriaEgreso(e.target.value)}
                                 className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-sky-400"
                             >
-                                <option value="gasto_operativo">Gasto Operativo Menor (Hielo, limpieza, transporte...)</option>
-                                <option value="compra_insumo">Compra Urgente de Insumo / Mercadería</option>
-                                <option value="pago_proveedor">Pago a Proveedor / Distribuidora</option>
-                                <option value="retiro_dueno">Retiro Personal del Dueño / Socio</option>
-                                <option value="otro">Otro Egreso Autorizado</option>
+                                <option value="gasto_operativo">Gasto operativo menor</option>
+                                <option value="compra_insumo">Compra urgente</option>
+                                <option value="pago_proveedor">Pago a proveedor</option>
+                                <option value="retiro_dueno">Retiro de dueño o socio</option>
+                                <option value="otro">Otro egreso autorizado</option>
                             </select>
                         </label>
 
                         {(Number(configuracionNegocio?.usa_respaldo_compras_egresos ?? 1) === 1 &&
                             Number(usuarioActual?.puede_registrar_respaldo_fiscal ?? 1) === 1 &&
                             Number(cajaAbierta?.habilita_respaldo_fiscal ?? 1) === 1) && (
-                            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
-                                <label className="text-xs font-bold text-slate-700 flex flex-col gap-1">
+                            <div className="grid min-w-0 gap-2 rounded-xl bg-slate-50 p-2.5 sm:grid-cols-2 sm:items-end">
+                                <label className="col-span-full flex min-w-0 flex-col gap-1 text-sm font-medium text-slate-700">
                                     <span className="flex items-center gap-1.5">
                                         <Receipt className="w-3.5 h-3.5 text-slate-600" />
                                         <span>Tipo de Respaldo Contable:</span>
@@ -311,20 +310,21 @@ export default function ModalMovimientosEfectivo({
                                         onChange={(e) => setTipoComprobanteEgreso(e.target.value)}
                                         className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-sky-400"
                                     >
-                                        <option value="recibo">Recibo / Nota de Venta Interna</option>
-                                        <option value="factura">Factura Fiscal (Crédito Fiscal IVA)</option>
-                                        <option value="sin_respaldo">Sin Comprobante Físico</option>
+                                        <option value="recibo">Recibo o nota interna</option>
+                                        <option value="factura">Factura con crédito IVA</option>
+                                        <option value="sin_respaldo">Sin comprobante físico</option>
                                     </select>
                                 </label>
                                 <input
                                     type="text"
-                                    placeholder="Nombre del Proveedor / Comercio (Opcional)"
+                                    aria-label="Nombre del Proveedor / Comercio (Opcional)"
+                                    placeholder="Proveedor (opcional)"
                                     value={nombreProveedorEgreso}
                                     onChange={(e) => setNombreProveedorEgreso(e.target.value)}
                                     className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-sky-400"
                                 />
                                 {tipoComprobanteEgreso === 'factura' && (
-                                    <div className="space-y-2 pt-1">
+                                    <div className="col-span-full space-y-2 pt-1">
                                         <input type="date" value={fechaFacturaEgreso} onChange={(e) => setFechaFacturaEgreso(e.target.value)} aria-label="Fecha real de la factura" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs" />
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                             <input
@@ -362,11 +362,11 @@ export default function ModalMovimientosEfectivo({
                                         </div>
                                     </div>
                                 )}
-                                {categoriaEgreso === 'gasto_operativo' && <input type="text" value={subcategoriaGasto} onChange={(e) => setSubcategoriaGasto(e.target.value)} placeholder="Subcategoría del gasto" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs" />}
+                                {categoriaEgreso === 'gasto_operativo' && <input type="text" value={subcategoriaGasto} onChange={(e) => setSubcategoriaGasto(e.target.value)} aria-label="Subcategoría del gasto" placeholder="Subcategoría del gasto" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs" />}
                             </div>
                         )}
 
-                        <label className="text-xs font-bold text-slate-700 flex flex-col gap-1">
+                        <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-slate-700">
                             <span>Motivo Obligatorio:</span>
                             <input
                                 type="text"
@@ -378,7 +378,7 @@ export default function ModalMovimientosEfectivo({
                             />
                         </label>
 
-                        <div className="flex gap-2.5 pt-2 border-t border-slate-200 justify-end items-center">
+                        <div className="acciones-ventana">
                             {isModal && onClose && (
                                 <button
                                     type="button"
@@ -404,11 +404,11 @@ export default function ModalMovimientosEfectivo({
 
     if (isModal) {
         return (
-            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-                <div className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-[540px] w-full max-h-[92vh] flex flex-col overflow-hidden">
-                    <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center shrink-0">
+            <div className="fondo-ventana">
+                <div role="dialog" aria-modal="true" aria-labelledby="titulo-efectivo" className="ventana max-w-xl">
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-200">
                         <div>
-                            <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <h3 id="titulo-efectivo" className="flex items-center gap-2 text-base font-semibold sm:text-lg">
                                 {pestaña === 'ingreso' ? (
                                     <ArrowDownCircle className="w-5 h-5 text-emerald-600" />
                                 ) : (
@@ -431,7 +431,7 @@ export default function ModalMovimientosEfectivo({
                             </button>
                         )}
                     </div>
-                    <div className="p-5 overflow-y-auto">
+                    <div className="cuerpo-ventana">
                         {contenidoFormulario}
                     </div>
                 </div>
@@ -440,7 +440,7 @@ export default function ModalMovimientosEfectivo({
     }
 
     return (
-        <section className="bg-white rounded-xl border border-slate-200 shadow-xs p-6 max-w-[540px]">
+        <section className="mx-auto w-full max-w-lg rounded-xl border bg-white p-4 sm:p-6">
             <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
                 {pestaña === 'ingreso' ? (
                     <ArrowDownCircle className="w-5 h-5 text-emerald-600" />

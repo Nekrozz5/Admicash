@@ -1,6 +1,6 @@
 {
   "name": "programa-cajas",
-  "version": "3.14.0",
+  "version": "3.14.1",
   "description": "Sistema POS y Control de Cajas en AWS con Next.js y PostgreSQL",
   "scripts": {
     "test": "npm run test:unit",
@@ -34,6 +34,7 @@
     "@aws-sdk/client-s3": "^3.1175.0",
     "@aws-sdk/client-secrets-manager": "^3.1175.0",
     "@base-ui/react": "^1.9.0",
+    "@fontsource-variable/inter": "^6.0.2",
     "@simplifyitsrl/facturabo-sdk": "^0.1.0",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",

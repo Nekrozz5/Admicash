@@ -200,7 +200,7 @@ case "$1 $2 $*" in
   "cloudformation describe-stacks "*TenantSecretPrefix*) echo "$PREFIJO"; exit ;;
   "cloudformation describe-stacks "*DemoServiceName*) echo ProgramaCajasEcsDev-DemoService-prueba; exit ;;
   "ecs describe-services "*DemoService-prueba*) printf "demo\\t0\\t0\\t%s\\n" "$PENDIENTES"; exit ;;
-  "ecs describe-task-definition "*build-demo-entrada-3-14-0*) printf "3\\t%s\\n" "$ENTRADA"; exit ;;
+  "ecs describe-task-definition "*build-demo-entrada-3-14-[01]*) printf "3\\t%s\\n" "$ENTRADA"; exit ;;
   "ecs describe-task-definition "*build-demo-ecs-split-1*) printf "1\\t%s\\n" "$DEMO"; exit ;;
 esac
 case "$1 $2" in
@@ -316,6 +316,20 @@ test('la web conserva la pareja y revisión de las cuatro tareas sin volver de r
         assert.equal(r.stdout, '');
         assert.doesNotMatch(r.stderr, /piloto-1/);
     }
+});
+
+test('la web 3.14.1 conserva su entrada y evita mezclar la pareja anterior al desplegar', t => {
+    const ejecutar = ensayoShell(t);
+    const entorno = { RECOVERY_IMAGE_TAG: 'restore-3.13.3-r4', WEB: 'v3.14.1', ENTRADA: '1', DEMO: '1',
+        PENDIENTES: '0', PREFIJO: 'programa-cajas/dev/tenants' };
+    const plan = ejecutar('aws-dev.sh', ['recovery', 'diff'], entorno);
+    assert.equal(plan.status, 0, plan.stderr);
+    assert.match(plan.stdout, /imageTag=v3\.14\.1 /);
+    assert.match(plan.stdout, /entradaTag=build-demo-entrada-3-14-1 /);
+    const anterior = ejecutar('aws-dev.sh', ['up', '--version', '3.14.0'], entorno);
+    assert.notEqual(anterior.status, 0);
+    assert.match(anterior.stderr, /comprobante de su propia pareja/);
+    assert.doesNotMatch(anterior.stdout, /cdk deploy/);
 });
 
 test('r4 exige selección explícita, una única etiqueta y el digest ensayado', t => {

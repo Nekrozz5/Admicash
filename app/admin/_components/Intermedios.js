@@ -1,5 +1,6 @@
 'use client';
 
+import AccionFila from '@/components/AccionFila';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -96,7 +97,7 @@ function Cantidad({ titulo, valor, cambiar }) {
     );
 }
 
-function Editor({ formula, insumos, cambiar, guardar }) {
+function Editor({ formula, insumos, cambiar, guardar, dialogo }) {
     const { componentes, salidaId } = formula;
     const bases = insumos.filter(i => Number(i.id) !== salidaId);
     const usados = new Set(componentes.map(c => Number(c.insumoId)));
@@ -109,8 +110,8 @@ function Editor({ formula, insumos, cambiar, guardar }) {
             <Cantidad titulo={`Rendimiento esperado (${formula.unidadSalida})`} valor={formula.rendimientoEsperado}
                 cambiar={valor => cambiar({ ...formula, rendimientoEsperado: valor })} />
             {componentes.map((c, n) => (
-                <div key={n} className="grid gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
-                    <label className="min-w-0 font-medium">Componente {n + 1}
+                <div key={n} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-[1fr_10rem_auto]">
+                    <label className="col-span-2 min-w-0 font-medium sm:col-span-1">Componente {n + 1}
                         <select required className={selector} value={c.insumoId} onChange={e => {
                             const base = bases.find(i => Number(i.id) === Number(e.target.value));
                             actualizar(n, { ...lineaVacia(), insumoId: base.id, unidad: base.unidad_medida });
@@ -123,8 +124,9 @@ function Editor({ formula, insumos, cambiar, guardar }) {
                     </label>
                     <Cantidad titulo={`Cantidad ${n + 1} (${c.unidad || 'base'})`} valor={c.cantidad}
                         cambiar={cantidad => actualizar(n, { ...c, cantidad })} />
-                    <Button type="button" variant="outline" aria-label={`Quitar componente ${n + 1}`} disabled={componentes.length === 1}
-                        onClick={() => cambiar({ ...formula, componentes: componentes.filter((_, i) => i !== n) })}>Quitar</Button>
+                    <AccionFila accion="Quitar" objeto={`componente ${n + 1}`} contenedor={dialogo}
+                        disabled={componentes.length === 1}
+                        onClick={() => cambiar({ ...formula, componentes: componentes.filter((_, i) => i !== n) })} />
                 </div>
             ))}
             <Button type="button" variant="outline" disabled={componentes.length >= bases.length}
@@ -329,7 +331,7 @@ export default function Intermedios({ insumos, cargarTodo }) {
                                 </select>
                             </label>
                             {borrador ? (
-                                <Editor formula={borrador} insumos={insumos} cambiar={setBorrador} guardar={guardar} />
+                                <Editor dialogo={dialogo} formula={borrador} insumos={insumos} cambiar={setBorrador} guardar={guardar} />
                             ) : formula && (
                                 <>
                                     <p>Fórmula v{formula.version} · Rendimiento esperado {unidad(formula.rendimientoEsperado)} {formula.unidadSalida}. La cantidad de componentes es fija por tanda.</p>

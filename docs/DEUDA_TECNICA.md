@@ -10,7 +10,7 @@ problema. La cobertura que se puede ejecutar en el checkout está en [Pruebas](P
   el cálculo. La validación rechaza el neto cero antes de la escritura.
   PostgreSQL conserva `movimientos_pagos_monto_ck`, que exige `monto > 0`.
   La gratuidad y la edición de cantidades fraccionarias por teclado
-  siguen fuera del cobro ordinario. [Caso con líneas fraccionarias](../tests/integration/postgres-operacion.test.js#L348)
+  siguen fuera del cobro ordinario. [Caso con líneas fraccionarias](../tests/integration/postgres-operacion.test.js#L448)
 - **Arqueo.** Apertura, cierre, aporte y egreso conservan el texto digitado
   hasta la validación monetaria. La [prueba de navegador](../tests/e2e/arqueo-ciego.spec.js#L21)
   comprueba el rechazo de fracciones significativas de centavo. En históricos

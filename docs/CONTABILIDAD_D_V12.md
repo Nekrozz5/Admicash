@@ -1,5 +1,10 @@
 # Contabilidad D — integración fiscal v12
 
+**Alcance de v12.** Es la migración que incorporó las solicitudes fiscales.
+El [historial operativo](../database/migraciones-tenant.js) llega a v30.
+Comprueba el historial de cada negocio antes de intervenir. Tener las tablas
+instaladas no acredita la validación con SIAT piloto ni habilita al proveedor.
+
 ## Estado (13 de diciembre de 2026)
 
 La base local `cafeteria` (`negocio_001`) se reconstruyó con v12 y una clave de Factura.bo que `GET /v1/cuenta` identifica como `entorno=mock` y `es_prueba=true`. La venta local de comprobación quedó en `solicitudes_fiscales.estado=simulada`; no se registró como factura fiscal en `movimientos`. Esto **no habilita producción ni sustituye la prueba conectada al SIAT piloto**. Sin el primer NIT, los otros negocios deben mantener `proveedor_fiscal_habilitado=false` y seguir con recibos internos.
@@ -45,18 +50,28 @@ Las [unitarias y la integración PostgreSQL](PRUEBAS.md#facturación-v12-sin-con
 
 ## Antes de aplicar la v12
 
+Este procedimiento corresponde a una base de origen v11. Si v12 ya figura
+en el historial, conserva sus registros y sigue la [actualización de bases
+existentes](COLABORACION.md#actualizar-tus-bases-locales-cuando-llegue-una-migración)
+para desarrollo local o el [procedimiento del entorno](AWS-DEV.md).
+El ejecutor actual aplica todas las versiones pendientes.
+
 1. Respaldar cada base operativa y registrar el instante del respaldo. Verificar que `schema_migrations` termina en v11 y que `SELECT count(*) FROM movimientos WHERE tipo='ingreso' AND tipo_comprobante='factura'` coincide con el inventario esperado de solicitudes históricas. Revisar CUF y ámbito/numero duplicados, comprobantes sin identidad y facturas internas anuladas.
 2. Probar migración y recuperación en dos copias aisladas de tenants distintos. Confirmar que v12 aparece exactamente una vez, que cada factura anterior de un negocio con `emite_factura=1` tiene una solicitud histórica y que los negocios sin facturación no tienen solicitudes. Confirmar acceso del rol de aplicación a las tablas y secuencias nuevas.
 3. La versión de aplicación v11 publicada rechaza un historial de migración que incluya v12. **No desplegar v12 y luego volver directamente a esa versión antigua.** Publicar primero un lector de migraciones compatible con versiones futuras, o preparar rollback de aplicación a una revisión que ya comprenda v12. Para recuperar datos, restaurar exclusivamente la base afectada desde su respaldo y reconciliar movimientos posteriores antes de abrir el POS. No borrar v12 ni filas fiscales para simular rollback.
-4. Migrar cada negocio registrado, incluidos los nuevos que se aprovisionen después. El script `scripts/migrate-registered-tenants.js` permite `--all`, exige respaldo posterior al instante indicado y valida versión/permisos. Su ejecución en AWS queda pendiente y está fuera de esta tarjeta.
+4. Verificar cada negocio registrado por separado. Para las bases nuevas, el [aprovisionador](../database/provisionar-tenant.js) aplica el historial común. Para los negocios existentes, consulta los requisitos de respaldo y comprobación de versión del [procedimiento de migración](AWS-DEV.md#servicio-web-y-migraciones).
 
-## Validación pendiente para cerrar la tarjeta
+## Validación pendiente antes de emitir en producción
 
 - Obtener de Factura.bo prueba conectada al SIAT piloto y confirmación escrita para CI, falta excepcional de datos y rechazo de `0`/`99001` improcedentes. El `mock` ya aceptó valores incompatibles con las reglas fiscales, así que no sirve como evidencia.
 - Confirmar en respuestas reales de emisión y consulta el ámbito del emisor, fecha, monto e IVA. Si falta el ámbito, la fecha o el monto, la solicitud queda `incierta`. Si solo faltan el IVA y su base imponible, se puede confirmar la emisión y los campos `iva_proveedor` e `iva_diferencia` quedan nulos.
 - Homologar el contrato de pago mixto y las líneas con modificadores o descuentos. El pago mixto queda pendiente incluso si el total concilia. En efectivo y QR se admite un descuento adicional cuando los subtotales y el total neto concilian en centavos.
 - Completar y validar notas de crédito/débito contra la factura original y el sector fiscal aplicable antes de habilitarlas en la UI. La v12 ya reserva una tabla enlazada para estos ajustes.
 - Verificar con el proveedor qué claves devuelve el historial, su paginación y la vigencia real de la idempotencia. El adaptador consulta hasta 100 entradas y los 29 días son un límite conservador local.
-- El 15 de diciembre de 2026 pasó `npm run build` en local. Siguen pendientes las pruebas de despliegue y restauración en copias de dos negocios. Las pruebas locales usaron bases temporales creadas desde cero.
+
+El 15 de diciembre de 2026 pasó `npm run build` en local. El [registro de
+recuperación M23](calidad/PRUEBAS_MANUALES.md#m23) recoge los ensayos
+posteriores con dos negocios sintéticos de v11 a v30 y separa la evidencia
+de restauración en desarrollo de la validación de emisión real.
 
 Referencias del proveedor: [guía de Factura.bo](https://api.factura.bo/guia), [contrato OpenAPI del sandbox](https://apisandbox.factura.bo/openapi.json).

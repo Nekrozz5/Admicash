@@ -7,15 +7,17 @@ test('compra, merma y conteo de botes de café conservan el stock en gramos', as
   await page.getByPlaceholder('Ingresa tu PIN o contraseña').fill(process.env.POS_E2E_CLAVE);
   await page.getByRole('button', { name: 'Entrar al Panel Admin' }).click();
 
-  const alta = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Registrar Nuevo Material / Insumo' }) });
+  const alta = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Nuevo insumo' }) });
   await expect(alta).toBeVisible();
   await alta.getByLabel('Nombre del Material, Pieza o Ingrediente:').fill('Café soluble E2E');
   await alta.getByLabel('Unidad de Medida (Sistema Métrico o Unidades):').selectOption('gramos');
   await alta.getByRole('button', { name: 'Crear Material / Insumo' }).click();
   await expect(page.getByText('Material / Insumo "Café soluble E2E" registrado exitosamente.')).toBeVisible();
 
-  const compra = page.locator('section').filter({ has: page.getByRole('heading', { name: /Registrar Compra de Material/ }) });
-  await expect(compra.getByLabel('Seleccionar Material / Insumo:')).toContainText('Café soluble E2E');
+  const compra = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Registrar compra', exact: true }) });
+  await page.getByRole('button', { name: /Stock crítico/ }).click();
+  await page.getByRole('button', { name: 'Registrar compra de Café soluble E2E' }).click();
+  await expect(compra.getByLabel('Seleccionar Material / Insumo:').locator('option:checked')).toContainText('Café soluble E2E');
   await compra.getByLabel('Cómo registrar la cantidad:').selectOption('nueva');
   await compra.getByLabel('Nombre del envase:').fill('Bote Nescafé 170 g');
   await compra.getByLabel(/Contenido nominal/).fill('170');

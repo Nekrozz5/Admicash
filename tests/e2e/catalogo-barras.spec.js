@@ -35,7 +35,7 @@ test('Catálogo · guardar, buscar, corregir una colisión y reabrir tras retira
     const modal = page.getByRole('dialog', { name: /Editar Producto/ });
     const guardar = () => modal.getByRole('button', { name: 'Guardar Cambios' }).click();
 
-    const nuevo = page.getByRole('button', { name: 'Nuevo producto' });
+    const nuevo = page.getByRole('button', { name: 'Nuevo producto', exact: true });
     await expect(alta).toBeHidden();
     await nuevo.click();
     await alta.getByLabel('Nombre del producto').fill('Taza azul');
@@ -46,12 +46,23 @@ test('Catálogo · guardar, buscar, corregir una colisión y reabrir tras retira
     await page.keyboard.press('Enter');
     await expect(campo(alta)).toHaveValue('000123');
     await page.keyboard.press('Tab');
-    await alta.getByRole('button', { name: 'Guardar producto' }).click();
-    await expect(alta).toBeHidden();
-    await nuevo.click();
-    await expect(campo(alta)).toHaveValue('');
-    await page.keyboard.press('Escape');
-    await expect(nuevo).toBeFocused();
+    // Simula una consulta lenta después de guardar y vuelve a abrir el formulario.
+    const refrescar = Promise.withResolvers();
+    await page.route('**/api/caja', async ruta => {
+        await refrescar.promise;
+        await ruta.continue();
+    }, { times: 1 });
+    try {
+        await alta.getByRole('button', { name: 'Guardar producto' }).click();
+        await expect(alta).toBeHidden();
+        await nuevo.click();
+        await expect(campo(alta)).toHaveValue('');
+        await page.keyboard.press('Escape');
+        await expect(alta).toBeHidden();
+        await expect(nuevo).toBeFocused();
+    } finally {
+        refrescar.resolve();
+    }
     await expect(fila('Taza azul')).toContainText('000123');
     await page.reload();
     await buscar.fill('123');

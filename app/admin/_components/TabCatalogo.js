@@ -505,7 +505,8 @@ export default function TabCatalogo({
             setProdCategorias(categoriaTabActiva !== 'todas' ? [categoriaTabActiva] : []);
             setTipoComposicion('unitario');
             alta.current?.close();
-            await cargarTodo?.(undefined, { mostrarCarga: false });
+            // El producto ya se guardó. La recarga tiene su propio control de errores y de respuestas tardías.
+            void cargarTodo?.(undefined, { mostrarCarga: false });
         } catch {
             setErrorGuardado('No se pudo confirmar el alta. Revisa el catálogo antes de reintentar.');
         } finally {

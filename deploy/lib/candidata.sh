@@ -1,6 +1,6 @@
 # Pareja para actualizar una web que ya tiene la demo separada.
-CANDIDATA_WEB=v3.14.1
-CANDIDATA_ENTRADA=build-demo-entrada-3-14-1
+CANDIDATA_WEB=v3.15.1
+CANDIDATA_ENTRADA=build-demo-entrada-3-15-1
 CANDIDATA_REGISTRO=scratch/candidata-$CANDIDATA_WEB.txt
 
 fuentes_web() {

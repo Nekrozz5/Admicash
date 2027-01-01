@@ -746,8 +746,8 @@ provision_base() {
 }
 
 help() {
+  printf 'candidate test            Valida las imágenes de marca en Git y prueba la web %s y su entrada local sin publicar.\n' "$CANDIDATA_WEB"
   cat <<'EOF'
-candidate test            Valida las imágenes de marca en Git y prueba la web y la entrada locales sin publicar.
 candidate diff            Compara la candidata publicada con la pila ECS sin desplegar.
 panel plan-pos            Muestra el plan del rol de cajas sin conectarse a PostgreSQL.
 panel test                Empaqueta y prueba la sonda aislada sin publicar ni activar el panel.

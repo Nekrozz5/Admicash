@@ -74,6 +74,10 @@ test('Favoritos del POS · recarga, rechazo de guardado, recuperación y cambio 
 
   await filtro(page).press('Enter');
   await expect(tarjeta(page, sandwich)).toBeHidden();
+  const categorias = page.getByRole('button', { name: 'Categorías', exact: true });
+  await expect(categorias).toHaveAttribute('aria-expanded', 'false');
+  await categorias.click();
+  await expect(categorias).toHaveAttribute('aria-expanded', 'true');
   await page.getByRole('button', { name: 'Bebidas E2E 1', exact: true }).click();
   await expect(page.getByText('No hay favoritos que coincidan con los filtros actuales.')).toBeVisible();
   await page.getByRole('button', { name: 'Restablecer a todas' }).click();

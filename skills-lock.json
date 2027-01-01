@@ -1,0 +1,165 @@
+{
+  "skills": {
+    "agent-advisor": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "b1c569ef4e1a28ec5eea3018234ed4f7de21143f220812fb6962bde881ef07e6",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/agent-advisor/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "architect-for-startups": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "98110f2603bd97beb8c38de7a37ea10e323fc509776b13681078beb90ef0b271",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/architect-for-startups/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "azure-to-aws": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "3d9399cf2d17e2ea5aa19944404bd334197c11ee1d6f53784f02883a3850d252",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/azure-to-aws/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "bedrock-migration-assessment": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "c38a6096e7433498c0f9d718dd9c7f0851df610b937dd23809cb07a99fd6f0e9",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/bedrock-migration-assessment/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "bedrock-model-access-for-startups": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "49356127320c68fdf7e126149afdb2e86f04839470e294d9f5d37dbe9980397a",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/bedrock-model-access-for-startups/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "claude-apps-to-bedrock": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "420404c4cc2510c191c6afc9c9097c49d1810c5113d82f2cf11998e032894d7e",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/claude-apps-to-bedrock/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "contextual-offers-for-startups": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "2947d41040abec3a2d48fbe5df0e44515ce42929be172cd20012ba62e0b6d1c4",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/contextual-offers-for-startups/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "cost-regression-check": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "df021896d75d9fd9280faf7a704e6a90f104aca77a4180077d91324e7adcd686",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/cost-regression-check/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "gcp-to-aws": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "85c96eb4f08a920fea3dd9200d0816f5788a1123585bf6a83ebf440f584a5569",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/gcp-to-aws/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "heroku-to-aws": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "bc7a057a1fddf4d461f6d9059c43238e48d86e372d76db0892f42e319938fb75",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/heroku-to-aws/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "knowledge-base-for-startups": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "edd08f671cedcf48cc72018645fa03b5dbed1eb0271a4b67aa2d35a695623167",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/knowledge-base-for-startups/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "llm-to-bedrock": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "3d802d31116965a9845be60567d7cb6e95f5af524f76bc6ba82c36441a5bea69",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/llm-to-bedrock/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "monetize-for-startups": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "6d9fa3c1f3bff73c0c3ea88827630ce3e473c874fc7f1421756bf323d7d5bdc6",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/monetize-for-startups/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "operate-on-aws": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "19766678f92beec3e87676e19a180b96fe2300e54f63d21b569fce41ca481514",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/operate-on-aws/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "prefill-aws-activate-credits-application": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "a3ede40dea583e6702044f0aa950db2b741a9f44add8ad9dfc5687d753e4307a",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/prefill-aws-activate-credits-application/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "prompt-library-for-startups": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "1176d09319eeabc4b3e4abcaa960c030d53889b28608d7f67da0057ae4d5c8da",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/prompt-library-for-startups/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "render-to-aws": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "4c10e04a3d2d76dad9f2130e0be0cb6aa0b354b463e7fd3007fc14c2b93834d2",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/render-to-aws/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "self-hosted-llm-batch-inference": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "22e6739b6e247acd0809f9ff42f65b4c6eea222f3d48c71a2267032ce55de3e7",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/self-hosted-llm-batch-inference/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "start-building-for-startups": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "2b6b35de1c44969d91f668aca39e9c653f8e63879b62638168b72be803ca0b8c",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/start-building-for-startups/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "tf-best-practices": {
+      "commit": "80ccde7c69517ded213d18deddee7ab2d7afc23d",
+      "computedHash": "b199c1b574647e18e09c6c48eaa2c3d3779ac851780ec7428b4b3392db9716f2",
+      "ref": "main",
+      "skillPath": "plugins/aws-startup-advisor/skills/tf-best-practices/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

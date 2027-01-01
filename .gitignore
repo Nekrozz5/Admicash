@@ -40,6 +40,10 @@ data/
 *.csv
 *.pdf
 
+# Recursos comerciales para el repositorio de la web
+/ADMICASH-MARKETING/
+/ADMICASH-MARKETING.zip
+
 # Imágenes originales de diseño. Se incluyen las versiones optimizadas.
 /biblioteca-imagenes/*
 !/biblioteca-imagenes/correccion/
